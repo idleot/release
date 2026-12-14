@@ -283,6 +283,17 @@ def write_asset_lists(assets_dir: Path, records: list[dict]) -> dict:
             files.append({**rec, "localfile": asset_localfile(role[0], role[1], layout)})
         docs[name] = {"files": files}
         write_json(assets_dir / name, docs[name])
+    # map.dat names CipSoft's satellite-/minimap-*.bmp.lzma map tiles and the
+    # client requests them from assets/ (Cyclopedia map, Expedition browse map);
+    # without them it raises "Update failed. Please reinstall" and retries. Only
+    # static.tibia.com used to hide a slice published without them.
+    tile_names = [Path(str(r.get("localfile") or "")).name for r in docs["assets.json"]["files"]]
+    for kind in ("satellite-", "minimap-"):
+        if not any(name.startswith(kind) for name in tile_names):
+            raise SystemExit(
+                f"[assemble] assets.json has no CipSoft {kind}*.bmp.lzma map tiles — "
+                "republish cdn-assets from a full extract (publish_assets.sh things)"
+            )
     # One version for both lists (the launcher compares assets.json.sha256).
     (assets_dir / "assets.json.sha256").write_text(sha256_bytes((assets_dir / "assets.json").read_bytes()))
     # Validate catalog completeness against the packed tip (reuse-assets included).
