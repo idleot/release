@@ -117,6 +117,16 @@ jobs:
             apps/cdn
           sparse-checkout-cone-mode: true
 
+      - name: Checkout qtclient (client version for the package labels)
+        uses: actions/checkout@v7
+        with:
+          repository: qtclient/qtclient
+          ref: ${{ inputs.qtclient_sha }}
+          path: qtclient-version
+          persist-credentials: false
+          sparse-checkout: client/tibia/client/gameclientbase.h
+          sparse-checkout-cone-mode: false
+
       - name: Login to GHCR
         uses: docker/login-action@v4
         with:
@@ -198,6 +208,7 @@ jobs:
       - name: Assemble tree
         env:
           CDN_URL: ${{ vars.IDLEOT_CDN_URL || 'https://static.idleot.com' }}
+          QTCLIENT_ROOT: ${{ github.workspace }}/qtclient-version
         run: |
           prev=()
           [[ -d slices/previous/latest ]] && prev=(--previous slices/previous)

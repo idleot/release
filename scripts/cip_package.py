@@ -23,6 +23,7 @@ import hashlib
 import json
 import lzma
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -229,8 +230,23 @@ def records_from_list(out: Path, package_dir: Path, list_rel: str | None) -> lis
     return records
 
 
+def cip_version() -> str:
+    """CipSoft version of the client, `15.40` for ClientVersion = 1540 in qtclient.
+
+    The bundle job has no qtclient tree next to this repo: it sets QTCLIENT_ROOT."""
+    header = Path(os.environ.get("QTCLIENT_ROOT") or OTC) / "client/tibia/client/gameclientbase.h"
+    try:
+        match = re.search(r"\bClientVersion\s*=\s*(\d+)\s*;", header.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise SystemExit(f"[assemble] cannot read the client version: {exc}") from exc
+    if not match:
+        raise SystemExit(f"[assemble] no ClientVersion in {header}")
+    number = int(match[1])
+    return f"{number // 100}.{number % 100:02d}"
+
+
 def cip_package_version(fallback: str = "0", prefer_fallback: bool = False) -> str:
-    """CIP Play-button stamp: `<cip_version>.<6 hex>` (e.g. 15.33.c9e45e).
+    """CIP Play-button stamp: `<cip_version>.<6 hex>` (e.g. 15.40.c9e45e).
 
     Content-store revisions stay dated elsewhere; only the launcher-facing
     package.json.version uses this short form so it fits CIP's package chrome.
@@ -240,13 +256,6 @@ def cip_package_version(fallback: str = "0", prefer_fallback: bool = False) -> s
     a content hash that changes on pack-only rebuilds — instead of qtclient's
     git HEAD, which would leave browsers running a stale tibia.wasm.
     """
-    cip = "15.33"
-    version_json = OTC / "cip" / "VERSION.json"
-    if version_json.is_file():
-        try:
-            cip = json.loads(version_json.read_text()).get("cip_version") or cip
-        except (OSError, ValueError):
-            pass
     sha = os.environ.get("SOURCE_COMMIT", "").strip()
     if not sha and prefer_fallback and fallback and fallback != "0":
         sha = fallback.rsplit("-", 1)[-1]
@@ -261,7 +270,7 @@ def cip_package_version(fallback: str = "0", prefer_fallback: bool = False) -> s
         except (OSError, subprocess.CalledProcessError):
             # Last dash segment of dated revisions (…-1aa4a8c4 / …-fovodd-1aa4a8c4).
             sha = fallback.rsplit("-", 1)[-1] if fallback else "0"
-    return f"{cip}.{sha[:6]}"
+    return f"{cip_version()}.{sha[:6]}"
 
 
 # CipSoft asset layouts (CIP package layout (packages/<name>/)):
@@ -492,7 +501,7 @@ def emit_cip(
     assets_doc = write_asset_lists(assets_dir, records)
 
 
-    # CIP shows 15.33.c9e45e under Play — not a long dated/branch stamp.
+    # CIP shows 15.40.c9e45e under Play — not a long dated/branch stamp.
     version = cip_package_version(release.get("revision") or "0", prefer_fallback=True)
     launcher_version = cip_package_version(launcher_version)
     launcher_builds = []
