@@ -240,7 +240,7 @@ push_blobs() {
         # left CipSoft directoryname and IdleOT-*.dmg stuck on the prior tip
         # while latest/desktop.json already advertised a new hash.
         case "$name" in
-          tibiametadata.json|hints.json|*.json.version|IdleOT-*.dmg|IdleOT-*.zip|IdleOT-*.appimage|IdleOT-*.exe)
+          tibiametadata.json|hints.json|*.json.version|IdleOT-*.dmg|IdleOT-*.zip|IdleOT-*.run|IdleOT-*.exe)
             rsync_retry -a "${RSYNC_STATS[@]}" -e "$RSYNC_SSH" \
               "$child" "${CDN_SSH_USER}@${CDN_SSH_HOST}:${CDN_REMOTE_ROOT}/html/launcher/"
             ;;

@@ -447,7 +447,12 @@ jobs:
 
       - name: Install Linux packaging deps
         if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq patchelf >/dev/null
+        # The xcb helpers are bundled with the launcher (package_desktop.py LINUX_BUNDLED_SYSTEM_LIBS).
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq patchelf \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
+            libxcb-util1 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 >/dev/null
 
       - name: Resolve CIP Qt (for windeploy/macdeploy if re-bundle needed)
         id: cip
@@ -601,6 +606,12 @@ jobs:
             --bin "$bin_dir" --out "$RUNNER_TEMP/dist" \
             --revision "${{ needs.check.outputs.revision }}" "${extra[@]}"
 
+      - name: Install NSIS (Windows installer)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          [[ -x "/c/Program Files (x86)/NSIS/makensis.exe" ]] || choco install nsis -y --no-progress
+
       - name: Package CIP launcher installer
         shell: bash
         working-directory: _qtclient
@@ -611,10 +622,53 @@ jobs:
           set -euo pipefail
           bin_dir="$RUNNER_TEMP/client/bin"
           [[ -d "$bin_dir" ]] || bin_dir="$ENGINE_TIP"
+          # The launcher reads its CDN, identity and art from the tip's branded pack.
+          brand="$(find "$ENGINE_TIP" -path '*/mods/idleot/brand.json' | head -1)"
+          [[ -n "$brand" ]] || { echo "::error::no mods/idleot/brand.json under $ENGINE_TIP"; exit 1; }
           python3 tools/publish/package_launcher.py \
             --platform "${{ matrix.platform }}" \
             --bin "$bin_dir" \
+            --mods "$(dirname "$(dirname "$brand")")" \
             --out "$RUNNER_TEMP/dist"
+
+      # Launcher executable first, then the installer rebuilt around it, then the installer.
+      - name: Sign launcher executable
+        if: runner.os == 'Windows' && env.WINDOWS_SIGNING == 'true'
+        uses: azure/trusted-signing-action@v0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.TRUSTED_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ vars.TRUSTED_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.TRUSTED_SIGNING_PROFILE }}
+          files: ${{ runner.temp }}\dist\installers\windows-x64\IdleOT.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Rebuild installer around the signed launcher
+        if: runner.os == 'Windows' && env.WINDOWS_SIGNING == 'true'
+        shell: bash
+        working-directory: _qtclient
+        run: |
+          python3 tools/publish/package_launcher.py --platform windows-x64 \
+            --out "$RUNNER_TEMP/dist" --installer-only
+
+      - name: Sign installer
+        if: runner.os == 'Windows' && env.WINDOWS_SIGNING == 'true'
+        uses: azure/trusted-signing-action@v0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.TRUSTED_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ vars.TRUSTED_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.TRUSTED_SIGNING_PROFILE }}
+          files: ${{ runner.temp }}\dist\installers\windows-x64.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
 
       - name: Developer ID sign and notarize launcher
         if: runner.os == 'macOS' && env.MACOS_SIGNING == 'true'
@@ -703,11 +757,12 @@ jobs:
             fi
           done
           for plat in windows-x64 macos-arm64 linux-x64; do
-            if [[ "$plat" == macos-arm64 ]]; then
-              [[ -f "slice/installers/${plat}.dmg" ]] || { echo "::error::missing installers/${plat}.dmg"; exit 1; }
-            else
-              [[ -f "slice/installers/${plat}.zip" ]] || { echo "::error::missing installers/${plat}.zip"; exit 1; }
-            fi
+            case "$plat" in
+              windows-x64) installer="$plat.exe" ;;
+              macos-arm64) installer="$plat.dmg" ;;
+              linux-x64) installer="$plat.run" ;;
+            esac
+            [[ -f "slice/installers/$installer" ]] || { echo "::error::missing installers/$installer"; exit 1; }
           done
           python3 - <<'PY'
           import json, pathlib

@@ -183,7 +183,10 @@ tag → resolve → build missing images → assemble+emit_cip
 ## Desktop launcher
 
 The Qt launcher ships with the client/CDN bundle. Installers are listed by
-`/download` from `latest/desktop.json`.
+`/download` from `latest/desktop.json`: `IdleOT-windows-x64.exe` (per-user NSIS
+setup), `IdleOT-macos-arm64.dmg` and `IdleOT-linux-x64.run` (self-extracting,
+per user). qtclient's `package_launcher.py` builds them; the launcher finds the
+CDN through the `mods/idleot/brand.json` staged next to it.
 
 Every private package (`qtclient-wasm`, `qtclient-desktop`, `cdn`, `cdn-assets`,
 `crystalserver`) grants this repo **Actions access: Admin**. Portal images stay

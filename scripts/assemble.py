@@ -459,7 +459,7 @@ def main() -> int:
     launcher_root = out / "launcher"
     if launcher_root.is_dir():
         for path in launcher_root.iterdir():
-            if path.is_file() and path.suffix.lower() in {".dmg", ".exe", ".appimage", ".zip"}:
+            if path.is_file() and path.suffix.lower() in {".dmg", ".exe", ".run", ".appimage", ".zip"}:
                 if path.name.startswith("IdleOT-"):
                     continue  # produced by emit_cip itself
                 extra.append(path)

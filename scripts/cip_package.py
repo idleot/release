@@ -26,7 +26,6 @@ import os
 import shutil
 import subprocess
 import sys
-import zipfile
 from pathlib import Path
 
 # Monorepo / release checkout: apps/qtclient.
@@ -65,6 +64,13 @@ INSTALLER_PLATFORM = {
     "windows": "windows-x64",
     "macos": "macos-arm64",
     "linux": "linux-x64",
+}
+
+# installers/<platform>.<format>, also desktop.json's "format".
+INSTALLER_FORMAT = {
+    "windows-x64": "exe",
+    "macos-arm64": "dmg",
+    "linux-x64": "run",
 }
 
 LAUNCHER_EXECUTABLE = {
@@ -687,43 +693,18 @@ def emit_cip(
         if _copy_launcher_chrome(pack_chrome):
             print(f"[assemble] tip images/launcher ← pack {pack_chrome}")
 
-    # /download reads latest/desktop.json — ship real launcher archives, not CIP metadata.
-    # macOS must be a DMG (or ditto zip) so Qt framework symlinks survive; Python
-    # zipfile flattens them and Gatekeeper then reports IdleOT.app as "damaged".
+    # /download reads latest/desktop.json — ship the launcher installers
+    # (package_launcher.py), not CIP metadata.
     platforms_out: dict = {}
     for key, plat in DESKTOP_JSON_KEYS.items():
-        archive_dir = out / "launcher"
-        archive_dir.mkdir(parents=True, exist_ok=True)
-        fmt = "zip"
-        archive = archive_dir / f"IdleOT-{plat}.zip"
-        prebuilt_dmg = out / "installers" / f"{plat}.dmg"
-        prebuilt_zip = out / "installers" / f"{plat}.zip"
-        if plat == "macos-arm64" and prebuilt_dmg.is_file():
-            archive = archive_dir / f"IdleOT-{plat}.dmg"
-            shutil.copy2(prebuilt_dmg, archive)
-            fmt = "dmg"
-        elif prebuilt_zip.is_file():
-            shutil.copy2(prebuilt_zip, archive)
-        else:
-            tree = out / "installers" / plat
-            if not tree.is_dir():
-                print(f"[assemble] warning: no installer for {plat} — omitted from desktop.json")
-                continue
-            if plat == "macos-arm64":
-                app = tree / "IdleOT.app"
-                if not app.is_dir():
-                    print(f"[assemble] warning: no IdleOT.app under {tree} — omitted")
-                    continue
-                # ditto keeps framework symlinks; never use zipfile on .app trees.
-                subprocess.run(
-                    ["ditto", "-c", "-k", "--keepParent", str(app), str(archive)],
-                    check=True,
-                )
-            else:
-                with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-                    for path in sorted(tree.rglob("*")):
-                        if path.is_file():
-                            zf.write(path, path.relative_to(tree).as_posix())
+        fmt = INSTALLER_FORMAT[plat]
+        installer = out / "installers" / f"{plat}.{fmt}"
+        if not installer.is_file():
+            print(f"[assemble] warning: no installer for {plat} — omitted from desktop.json")
+            continue
+        archive = out / "launcher" / f"IdleOT-{plat}.{fmt}"
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(installer, archive)
         data = archive.read_bytes()
         platforms_out[key] = {
             "url": f"launcher/{archive.name}",
