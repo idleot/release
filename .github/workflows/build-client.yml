@@ -60,6 +60,14 @@ permissions:
   packages: write
   actions: write
 
+# The warm build (umbrella push) and the Release (umbrella tag) often start together on
+# the same pins. The second waits, then finds the tips in GHCR and skips the build; if
+# the first failed, it builds. GitHub keeps one waiting run per group: a third for the
+# same pins cancels the one waiting.
+concurrency:
+  group: build-client-${{ inputs.qtclient_sha || inputs.otclient_sha }}-${{ inputs.idleot_client_sha }}
+  cancel-in-progress: false
+
 env:
   REGISTRY: ghcr.io/${{ github.repository_owner }}
   SHA: ${{ inputs.qtclient_sha || inputs.otclient_sha }}

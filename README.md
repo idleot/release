@@ -24,7 +24,7 @@ git push origin v1.4.0
 ```
 resolve (all components)
   -> client-sdk (+ kit gate) ‖ server image ‖ portal image
-  -> pack-mod (IdleOT MODULE / wasm .a) → tip-link (product tip)
+  -> client-{plat} ‖ client-wasm: pack (MODULE / wasm .a) → product tip
   -> assemble tips (qtclient+pack tag)
   -> bundle -> verify -> record-live
   -> deploy server → CDN tip flip → portal | Pages
@@ -39,12 +39,10 @@ Client path:
    `scripts/ensure-qt-kits.sh` fail-fast-checks CIP Qt kits for
    linux/macos/windows/wasm (~15m max). Stock `client-{plat,wasm}` ORAS are not
    a release gate.
-2. **pack-mod** (`build-pack.yml`) — IdleOT mod against the SDK alone (desktop
+2. **Pack step** of `client-{plat}` (`build-pack.yml`) — IdleOT mod against the SDK alone (desktop
    MODULE `mods/idleot/native/mod.*`, wasm static-ABI `.a`). Retries pull
-   `pack-mod-idleot-{plat}:{pack_tag}` from GHCR and skip compile. ccache keys
-   use the qtclient SHA so consecutive cuts share objects; Qt kits are also
-   Actions-cached under `.cache/qt-kit/`.
-3. **tip-link** — `QTCLIENT_PACKS=<pack install prefix>` → product tip
+   `pack-mod-idleot-{plat}:{pack_tag}` from GHCR and skip compile.
+3. **Tip step** of the same job — `QTCLIENT_PACKS=<pack install prefix>` → product tip
    (`desktop.sh` / `wasm.sh`). Desktop tips must ship `native/mod.*` (signed
    before the app); wasm tips must not (pack linked into `tibia.wasm`).
 4. **Assemble** → GHCR slices tagged
@@ -76,11 +74,25 @@ launcher (`/launcher/tibiametadata.json`).
 
 ### Speed
 
-Wall-clock ≈ `max(pack-mod, leftover Client:ci, server, portal) + tip-link +
-bundle + promote`. Publish CIP Qt kits before tagging (kit gate fails in
-~15m). Tips already in GHCR → ~20m (bundle floor). Warm rebuilds are usually
-Windows tip-link. GitHub-hosted caches: Actions ccache (keyed by qtclient SHA),
-vcpkg GHCR tip, Qt kit blobs, pack-mod ORAS. `client-builder-linux` is built
+Wall-clock ≈ `max(slowest client job, server, portal) + bundle + promote`. Publish CIP Qt kits before tagging (kit gate fails in
+~15m). Tips already in GHCR → ~20m (bundle floor). The slowest
+client job is usually Windows.
+
+The tip step builds the whole qtclient host (the pack's brand and QML overrides are
+baked in), so its speed is the ccache hit rate (`ccache -s` at the end of the step).
+Caches:
+
+- **ccache** — one Actions entry per platform, `ccache-pack-<os>-…`. Each build
+  restores the newest, saves its own, and deletes the ones it replaces.
+- **vcpkg** — read from qtclient's GHCR tip. Only archives GHCR lacks go to the
+  Actions cache (`vcpkg-local-…`); the self-hosted Mac needs this because its
+  compiler differs from the hosted runner's.
+- **Qt kits** (`.cache/qt-kit/`) in the Actions cache, built packs on GHCR.
+
+`build-client.yml` runs one build at a time per qtclient + pack pin: a Release that
+starts during the warm build of the same pins waits and reuses its tips.
+
+`client-builder-linux` is built
 in-repo for a future linux container path (image needs cmake/oras/zstd first).
 
 ## Privacy
