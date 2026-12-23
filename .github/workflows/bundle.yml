@@ -103,13 +103,13 @@ jobs:
       runtime_tag: ${{ steps.runtime.outputs.tag }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: ${{ github.repository }}
           ref: main
 
       - name: Checkout portal CDN config (SoT)
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: qtclient/portal
           path: portal-cdn
@@ -118,7 +118,7 @@ jobs:
           sparse-checkout-cone-mode: true
 
       - name: Login to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -248,10 +248,10 @@ jobs:
           echo "runtime_tag=runtime-${hash}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Push thin runtime image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: portal-cdn/apps/cdn
           file: portal-cdn/apps/cdn/Dockerfile
@@ -273,7 +273,7 @@ jobs:
           [[ -f site/hints.json ]] && cp -a site/hints.json manifests/
       - name: Upload manifests artifact
         if: contains(env.TARGETS, 'image')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cdn-site-${{ steps.meta.outputs.tag }}
           path: manifests
@@ -283,9 +283,10 @@ jobs:
 
       - name: Upload Pages artifact
         if: contains(env.TARGETS, 'pages')
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: site
+          include-hidden-files: true
 
       - name: Prune old runtime tags
         uses: actions/delete-package-versions@v5
@@ -306,7 +307,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - name: Configure Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
       - name: Deploy
         id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

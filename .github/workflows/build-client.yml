@@ -68,14 +68,14 @@ jobs:
       need_pack: ${{ steps.exists.outputs.need_pack }}
     steps:
       - name: Checkout release scripts
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           sparse-checkout: |
             scripts
           sparse-checkout-cone-mode: true
 
       - name: Checkout qtclient tools/qt (CIP kit SHA)
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.QTCLIENT_REPO }}
           ref: ${{ env.SHA }}
@@ -87,10 +87,12 @@ jobs:
             tools/qt
           sparse-checkout-cone-mode: true
 
-      - uses: oras-project/setup-oras@v1
+      - uses: oras-project/setup-oras@v2
+        with:
+          version: 1.3.0
 
       - name: Login to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -177,14 +179,14 @@ jobs:
     environment: release
     steps:
       - name: Checkout release scripts + qtclient pack helpers
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           sparse-checkout: |
             scripts
           sparse-checkout-cone-mode: true
 
       - name: Checkout qtclient (pack-tibia / merge scripts)
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.QTCLIENT_REPO }}
           ref: ${{ env.SHA }}
@@ -197,10 +199,12 @@ jobs:
             launcher/mods
           sparse-checkout-cone-mode: true
 
-      - uses: oras-project/setup-oras@v1
+      - uses: oras-project/setup-oras@v2
+        with:
+          version: 1.3.0
 
       - name: Checkout idleot-client (launcher brand)
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.IDLEOT_CLIENT_REPO }}
           ref: ${{ env.IDLEOT_CLIENT_SHA }}
@@ -212,7 +216,7 @@ jobs:
           sparse-checkout-cone-mode: true
 
       - name: Download linked-tip wasm artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: pack-idleot-wasm
           path: ${{ runner.temp }}/linked-tip
@@ -268,10 +272,10 @@ jobs:
           ) >"$tip/mods/idleot.files"
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Login to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -318,14 +322,14 @@ jobs:
       QTCLIENT_STORE_META: .idleot
     steps:
       - name: Checkout release scripts
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           sparse-checkout: |
             scripts
           sparse-checkout-cone-mode: true
 
       - name: Checkout qtclient (publish scripts + packaging)
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.QTCLIENT_REPO }}
           ref: ${{ env.SHA }}
@@ -335,7 +339,7 @@ jobs:
           submodules: false
 
       - name: Checkout idleot-client (launcher brand / icons)
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.IDLEOT_CLIENT_REPO }}
           ref: ${{ env.IDLEOT_CLIENT_SHA }}
@@ -344,16 +348,18 @@ jobs:
           persist-credentials: false
           submodules: false
 
-      - uses: oras-project/setup-oras@v1
+      - uses: oras-project/setup-oras@v2
+        with:
+          version: 1.3.0
 
       - name: Download pack artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: pack-idleot-${{ matrix.platform }}
           path: ${{ runner.temp }}/pack/idleot
 
       - name: Download linked tip artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: pack-linked-tip-${{ matrix.platform }}
           path: ${{ runner.temp }}/pack/linked-tip
@@ -531,7 +537,7 @@ jobs:
 
       - name: Sign client executable
         if: runner.os == 'Windows' && env.WINDOWS_SIGNING == 'true'
-        uses: azure/trusted-signing-action@v0
+        uses: azure/trusted-signing-action@v2
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -548,7 +554,7 @@ jobs:
       # Pack MODULE (mods/<id>/native/mod.dll) is loaded into the signed client.
       - name: Sign pack MODULE
         if: runner.os == 'Windows' && env.WINDOWS_SIGNING == 'true'
-        uses: azure/trusted-signing-action@v0
+        uses: azure/trusted-signing-action@v2
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -620,7 +626,7 @@ jobs:
       # Launcher executable first, then the installer rebuilt around it, then the installer.
       - name: Sign launcher executable
         if: runner.os == 'Windows' && env.WINDOWS_SIGNING == 'true'
-        uses: azure/trusted-signing-action@v0
+        uses: azure/trusted-signing-action@v2
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -643,7 +649,7 @@ jobs:
 
       - name: Sign installer
         if: runner.os == 'Windows' && env.WINDOWS_SIGNING == 'true'
-        uses: azure/trusted-signing-action@v0
+        uses: azure/trusted-signing-action@v2
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -702,7 +708,7 @@ jobs:
           rm -rf "$stage" "$RUNNER_TEMP/IdleOT-launcher.zip"
 
       - name: Upload store
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.platform }}
           path: ${{ runner.temp }}/dist
@@ -718,7 +724,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Download stores
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: desktop-*
           path: parts
@@ -767,17 +773,17 @@ jobs:
           printf 'FROM scratch\nCOPY . /\n' > Dockerfile.slice
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Login to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push ${{ needs.check.outputs.desktop_image }} tip (pack + qtclient alias)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: slice
           file: Dockerfile.slice

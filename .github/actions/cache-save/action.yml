@@ -100,7 +100,7 @@ runs:
       if: >
         (inputs.kind == 'vcpkg' || inputs.kind == 'both') &&
         inputs.vcpkg_cache_hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ${{ steps.paths.outputs.vcpkg_dir }}
         key: ${{ steps.paths.outputs.vcpkg_key }}
@@ -125,7 +125,7 @@ runs:
       if: >
         (inputs.kind == 'ccache' || inputs.kind == 'both') &&
         inputs.ccache_hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ${{ steps.paths.outputs.ccache_dir }}
         key: ${{ steps.paths.outputs.ccache_key }}

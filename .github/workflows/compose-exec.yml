@@ -26,7 +26,7 @@ jobs:
       CDN_SSH_KEY: ${{ secrets.CDN_SSH_KEY }}
       COMPOSE_REMOTE_DIR: ${{ vars.COMPOSE_REMOTE_DIR || '/opt/idleot/stack' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: run
         env:
           # Env keeps $vars literal; embedding inputs.command in the shell

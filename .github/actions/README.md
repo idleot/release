@@ -2,6 +2,7 @@
 
 Vendored from qtclient (`qtclient/qtclient/.github/actions/cache-*`).
 Keep in sync when qtclient changes the contract (paths, keys, GHCR tip tags).
+The `actions/cache` version may differ: it does not change the contract.
 
 Use as `uses: ./.github/actions/cache-restore` (must live in **this** repo —
 remote qtclient refs and `./_qtclient/...` break Release workflow startup).

@@ -106,7 +106,7 @@ runs:
     - name: Restore vcpkg (Actions)
       id: vcpkg
       if: inputs.kind == 'vcpkg' || inputs.kind == 'both'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ${{ steps.paths.outputs.vcpkg_dir }}
         key: ${{ steps.paths.outputs.vcpkg_key }}
@@ -133,7 +133,7 @@ runs:
     - name: Restore ccache (Actions)
       id: ccache
       if: inputs.kind == 'ccache' || inputs.kind == 'both'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ${{ steps.paths.outputs.ccache_dir }}
         key: ${{ steps.paths.outputs.ccache_key }}

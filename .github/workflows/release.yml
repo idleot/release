@@ -80,7 +80,7 @@ jobs:
       is_tag: ${{ steps.pins.outputs.is_tag }}
       ref: ${{ steps.pins.outputs.ref }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Release id
         id: id
@@ -107,9 +107,9 @@ jobs:
     timeout-minutes: 5
     environment: release
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Login to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -152,7 +152,7 @@ jobs:
     timeout-minutes: 300
     environment: release
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Dispatch crystalserver build-image and wait
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
@@ -168,7 +168,7 @@ jobs:
     timeout-minutes: 60
     environment: release
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Dispatch portal build-image and wait
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
@@ -205,13 +205,13 @@ jobs:
     timeout-minutes: 10
     environment: release
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: |
             scripts
           sparse-checkout-cone-mode: true
       - name: Login to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -273,7 +273,7 @@ jobs:
       CDN_SSH_KEY: ${{ secrets.CDN_SSH_KEY }}
       COMPOSE_REMOTE_DIR: ${{ vars.COMPOSE_REMOTE_DIR || '/opt/idleot/stack' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Record what is live
         id: live
@@ -318,9 +318,9 @@ jobs:
       CDN_REMOTE_ROOT: ${{ vars.CDN_REMOTE_ROOT || '/data/idleot-cdn' }}
       COMPOSE_REMOTE_DIR: ${{ vars.COMPOSE_REMOTE_DIR || '/opt/idleot/stack' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download manifests
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: cdn-site-${{ env.BUNDLE_TAG }}
           path: site
@@ -403,9 +403,9 @@ jobs:
       SHA: ${{ needs.resolve.outputs.crystalserver_sha }}
       GAME_HOST: ${{ vars.IDLEOT_GAME_HOST || 'idleot.com' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Login to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -442,7 +442,7 @@ jobs:
       SHA: ${{ needs.resolve.outputs.portal_sha }}
       SITE_URL: ${{ vars.IDLEOT_SITE_URL || 'https://www.idleot.com' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Point compose portal at portal:${{ env.SHA }}
         run: bash scripts/deployctl deploy portal "$SHA"
       - name: Portal compose state
@@ -471,10 +471,10 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - name: Configure Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
       - name: Deploy
         id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
 
   rollback:
@@ -494,7 +494,7 @@ jobs:
       CDN_REMOTE_ROOT: ${{ vars.CDN_REMOTE_ROOT || '/data/idleot-cdn' }}
       COMPOSE_REMOTE_DIR: ${{ vars.COMPOSE_REMOTE_DIR || '/opt/idleot/stack' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore server
         if: always() && needs.deploy-server.result != 'skipped' && needs.record-live.outputs.server_tag != ''
         env:
@@ -541,7 +541,7 @@ jobs:
       # idleot/portal — neither GITHUB_TOKEN nor RELEASE_TOKEN can imagetools it
       # from here; dispatch build-image.yml latest=true so portal's own token retags.
       - name: Login to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -589,7 +589,7 @@ jobs:
           fi
           true
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         if: needs.deploy-portal.result == 'success'
 
       - name: Move portal :latest (in idleot/portal)
