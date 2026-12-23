@@ -404,6 +404,21 @@ jobs:
           python3 scripts/upload-desktop-symbols.py "$bin" "$RUNNER_TEMP/pack/linked-tip" \
             ${pdbs[@]+"${pdbs[@]}"}
 
+      # ELF keeps debug info inside the binary (dSYM / PDB elsewhere): 876 MB of client
+      # to pack, upload and download. The portal has the symbols by now, matched by
+      # build id, which stays; so do the function names in .symtab.
+      - name: Strip debug info from the Linux tip
+        if: matrix.plat == 'linux-x64'
+        run: |
+          for bin in client launcher; do
+            f="$RUNNER_TEMP/pack/linked-tip/bin/$bin"
+            id="$(readelf -n "$f" | grep 'Build ID')"
+            before="$(stat -c %s "$f")"
+            strip --strip-debug "$f"
+            [[ "$(readelf -n "$f" | grep 'Build ID')" == "$id" ]]
+            echo "$bin: $((before / 1000000)) MB → $(($(stat -c %s "$f") / 1000000)) MB"
+          done
+
       # Keep only what this build used, so the entry does not grow release after release.
       # A failed build skips this: it did not get to use everything.
       - name: Drop unused ccache objects
