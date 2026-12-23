@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Rsync an assembled CDN delta onto the Coolify host volume.
-#   sync-cdn.sh blobs <site-dir>    # upload immutable trees (safe before gate)
-#   sync-cdn.sh flip <site-dir>     # replace latest/ + releases/ (after gate), GC host store
+#   sync-cdn.sh blobs <site-dir>    # upload immutable trees, stage launcher/ (safe before gate)
+#   sync-cdn.sh flip <site-dir>     # swap latest/ + releases/ + launcher/ (after gate), GC host store
 #   sync-cdn.sh push <site-dir>     # blobs + flip
 #   sync-cdn.sh verify              # host tree + docker volume mount healthy
-#   sync-cdn.sh rollback            # restore previous latest/ snapshot on host
+#   sync-cdn.sh rollback            # restore previous latest/ + launcher/ on host
 #
 # Env (required):
 #   CDN_SSH_HOST   e.g. idleot.com
@@ -60,10 +60,10 @@ setup_ssh() {
 ssh_retry() {
   local attempt=1 max=5 rc
   while true; do
-    if "${SSH[@]}" "$@"; then
-      return 0
-    fi
-    rc=$?
+    # Not `if cmd; then …; fi; rc=$?`: that is the status of the `if`, always 0.
+    rc=0
+    "${SSH[@]}" "$@" || rc=$?
+    [[ $rc -eq 0 ]] && return 0
     if [[ $rc -ne 255 ]] || [[ $attempt -ge $max ]]; then
       return "$rc"
     fi
@@ -78,10 +78,9 @@ remote() { ssh_retry "$@"; }
 rsync_retry() {
   local attempt=1 max=5 rc
   while true; do
-    if rsync "$@"; then
-      return 0
-    fi
-    rc=$?
+    rc=0
+    rsync "$@" || rc=$?
+    [[ $rc -eq 0 ]] && return 0
     # 255 = ssh protocol / connection failure; other codes are content errors.
     if [[ $rc -ne 255 ]] || [[ $attempt -ge $max ]]; then
       return "$rc"
@@ -192,70 +191,82 @@ push_blobs() {
   for d in content packs client; do
     push_immutable "$d"
   done
-  # launcher/<ver>/ packages are versioned (ignore-existing). Live CIP tips
-  # (*-current) must overwrite so /play and the desktop launcher see new WASM.
   if [[ -d "${site}/launcher" ]]; then
-    remote "mkdir -p '${CDN_REMOTE_ROOT}/html/launcher'"
-    for child in "${site}/launcher"/*; do
-      [[ -e "$child" ]] || continue
-      name="$(basename "$child")"
-      if [[ "$name" == "assets-current" ]]; then
-        # Reuse marker = stamps only in the assemble tree; host already has the
-        # packed sprites. Never --delete-replace from a stamp-only tree.
-        if [[ -f "${site}/.idleot/reuse-assets" ]]; then
-          # The lists are rewritten every assemble (cip_package.write_asset_lists:
-          # CipSoft paths per OS); the packed files they point at stay.
-          echo "[sync-cdn] assets-current files unchanged — update its lists only"
-          for list in assets.json assets-macos.json assets.json.sha256; do
-            [[ -f "${child}/${list}" ]] || continue
-            # Readable by nginx whatever the CI umask was (setup_ssh sets 077).
-            rsync_retry -a --chmod=F644 "${RSYNC_STATS[@]}" -e "$RSYNC_SSH" \
-              "${child}/${list}" "${CDN_SSH_USER}@${CDN_SSH_HOST}:${CDN_REMOTE_ROOT}/html/launcher/assets-current/${list}"
-          done
-        else
-          replace_tree "launcher/assets-current"
-        fi
-      elif [[ -d "$child" && "$name" == *-current ]]; then
-        # Never overwrite a live tip with an empty stub.
-        # - Web: tibia.js / launcher.js / *.wasm
-        # - Minimap channel: minimap.json (+ tiles)
-        # - Desktop CIP tips (tibiaclient-*-current, launcher-*-current): package.json
-        #   (+ lzma payloads). Without package.json, sync used to skip forever and
-        #   leave the Oct IdleOT.app/… client tip stuck on the host.
-        if [[ -f "${child}/package.json" ]] \
-          || [[ -f "${child}/minimap.json" ]] \
-          || compgen -G "${child}/*.wasm" >/dev/null \
-          || compgen -G "${child}/tibia.js" >/dev/null \
-          || compgen -G "${child}/launcher.js" >/dev/null; then
-          replace_tree "launcher/${name}"
-        else
-          echo "[sync-cdn] skip empty tip launcher/${name} (no package.json/wasm/js/minimap) — leave host alone"
-        fi
-      elif [[ -d "$child" ]]; then
-        remote "mkdir -p '${CDN_REMOTE_ROOT}/html/launcher/${name}'"
-        rsync_retry -a --ignore-existing "${RSYNC_STATS[@]}" -e "$RSYNC_SSH" \
-          "${child}/" "${CDN_SSH_USER}@${CDN_SSH_HOST}:${CDN_REMOTE_ROOT}/html/launcher/${name}/"
-      else
-        # Tip manifests + /download archives must overwrite — --ignore-existing
-        # left CipSoft directoryname and IdleOT-*.dmg stuck on the prior tip
-        # while latest/desktop.json already advertised a new hash.
-        case "$name" in
-          tibiametadata.json|hints.json|*.json.version|IdleOT-*.dmg|IdleOT-*.zip|IdleOT-*.run|IdleOT-*.exe)
-            rsync_retry -a "${RSYNC_STATS[@]}" -e "$RSYNC_SSH" \
-              "$child" "${CDN_SSH_USER}@${CDN_SSH_HOST}:${CDN_REMOTE_ROOT}/html/launcher/"
-            ;;
-          *)
-            rsync_retry -a --ignore-existing "${RSYNC_STATS[@]}" -e "$RSYNC_SSH" \
-              "$child" "${CDN_SSH_USER}@${CDN_SSH_HOST}:${CDN_REMOTE_ROOT}/html/launcher/"
-            ;;
-        esac
-      fi
-    done
+    push_launcher
   fi
   # extras/ = loose Magical Archive JSON for /play (spells.json + spells-previews.json).
   for d in installers assets images extras; do
     push_mutable "$d"
   done
+}
+
+launcher_host() {
+  remote "python3 - $1 '${CDN_REMOTE_ROOT}' ${2:-}" <"${SCRIPT_DIR}/cdn-launcher-host.py"
+}
+
+# launcher/<ver>/ is versioned and goes straight in. The files that keep their name
+# (*-current, tibiametadata.json, /download archives) are what installed launchers
+# update from: they wait in next-launcher/ for the flip.
+push_launcher() {
+  local child name id
+  local -a packages=() others=() versioned=()
+  for child in "${site}/launcher"/*; do
+    [[ -e "$child" ]] || continue
+    name="$(basename "$child")"
+    if [[ -d "$child" && "$name" == *-current ]]; then
+      # Never replace a live tip with an empty stub: a tip has one of these files.
+      if [[ "$name" == assets-current || -f "${child}/package.json" ]]; then
+        packages+=("$child")
+      elif [[ -f "${child}/minimap.json" || -f "${child}/mods.json" ]] \
+        || compgen -G "${child}/*.wasm" >/dev/null \
+        || compgen -G "${child}/tibia.js" >/dev/null \
+        || compgen -G "${child}/launcher.js" >/dev/null; then
+        others+=("$child")
+      else
+        echo "[sync-cdn] skip empty tip launcher/${name} (no package.json/wasm/js/minimap) — leave host alone"
+      fi
+      continue
+    fi
+    case "$name" in
+      tibiametadata.json|hints.json|*.json.version|IdleOT-*.dmg|IdleOT-*.zip|IdleOT-*.run|IdleOT-*.exe)
+        others+=("$child") ;;
+      *) versioned+=("$child") ;;
+    esac
+  done
+  local -a rsync_opts=(-a "${RSYNC_STATS[@]}" -e "$RSYNC_SSH")
+  local dest="${CDN_SSH_USER}@${CDN_SSH_HOST}:${CDN_REMOTE_ROOT}"
+  remote "mkdir -p '${CDN_REMOTE_ROOT}/html/launcher'"
+  if [[ ${#versioned[@]} -gt 0 ]]; then
+    rsync_retry --ignore-existing "${rsync_opts[@]}" "${versioned[@]}" "${dest}/html/launcher/"
+  fi
+  [[ $((${#packages[@]} + ${#others[@]})) -gt 0 ]] || return 0
+
+  remote "rm -rf '${CDN_REMOTE_ROOT}/next-launcher' && mkdir -p '${CDN_REMOTE_ROOT}/next-launcher'"
+  # Every payload of these packages was just pushed to content/: the host links it.
+  if [[ ${#packages[@]} -gt 0 ]]; then
+    rsync_retry --exclude='*.lzma' "${rsync_opts[@]}" "${packages[@]}" "${dest}/next-launcher/"
+  fi
+  if [[ ${#others[@]} -gt 0 ]]; then
+    rsync_retry "${rsync_opts[@]}" "${others[@]}" "${dest}/next-launcher/"
+  fi
+  # Reuse marker: the bundle has only the lists of assets-current, the files stay.
+  if [[ -f "${site}/.idleot/reuse-assets" && -d "${site}/launcher/assets-current" ]]; then
+    remote "touch '${CDN_REMOTE_ROOT}/next-launcher/assets-current/.lists-only'"
+  fi
+  # The flip job has latest/ only, so the id of this launcher tree travels there.
+  id="$(cd "${site}/launcher" && find . -type f ! -name '*.lzma' -exec shasum -a 256 {} + | LC_ALL=C sort -k2 | shasum -a 256 | cut -c1-16)"
+  mkdir -p "${site}/latest"
+  (umask 022; rm -f "${site}/latest/launcher-id"; printf '%s\n' "$id" >"${site}/latest/launcher-id")
+  launcher_host stage "$id"
+}
+
+flip_launcher() {
+  [[ -f "${site}/latest/launcher-id" ]] || return 0
+  local id
+  id="$(cat "${site}/latest/launcher-id")"
+  launcher_host flip "$id"
+  [[ "$(remote "cat '${CDN_REMOTE_ROOT}/launcher-id'")" == "$id" ]] \
+    || { echo "::error::launcher files did not flip to $id"; return 1; }
 }
 
 # Drop host client/<rev> and launcher/<ver> not listed in this assemble's history.
@@ -307,15 +318,22 @@ gc_host_store() {
 flip_manifests() {
   [[ -f "$site/latest/release.json" ]] || { echo "::error::missing $site/latest/release.json"; exit 1; }
 
+  # last-flip = the workflow run that owns previous-latest/ and previous-launcher/. Its own re-run keeps the
+  # snapshot, and rollback leaves the host alone when its run never got here.
   remote bash -s <<EOF
 set -euo pipefail
 ROOT='${CDN_REMOTE_ROOT}'
+RUN='${GITHUB_RUN_ID:-}'
 mkdir -p "\$ROOT/html" "\$ROOT/previous-latest"
-if [[ -d "\$ROOT/html/latest" ]]; then
+if [[ -n "\$RUN" && "\$(cat "\$ROOT/last-flip" 2>/dev/null)" == "\$RUN" ]]; then
+  echo "[sync-cdn] run \$RUN flipped before — keep its snapshot"
+elif [[ -d "\$ROOT/html/latest" ]]; then
   rm -rf "\$ROOT/previous-latest"
   mkdir -p "\$ROOT/previous-latest"
   cp -a "\$ROOT/html/latest/." "\$ROOT/previous-latest/"
+  rm -rf "\$ROOT/previous-launcher"
 fi
+echo "\$RUN" > "\$ROOT/last-flip"
 EOF
 
   replace_tree latest
@@ -339,6 +357,8 @@ EOF
     done
   fi
   replace_tree releases
+  # Last: installed launchers update from these, so all the rest is up by then.
+  flip_launcher
 
   for f in healthz hints.json; do
     if [[ -f "${site}/${f}" ]]; then
@@ -379,6 +399,15 @@ case "$cmd" in
     ;;
   rollback)
     setup_ssh
+    # A run that failed before its flip has nothing to undo: previous-latest/ is then
+    # the release before the live one. No run id (by hand) = always roll back.
+    if [[ -n "${GITHUB_RUN_ID:-}" ]] \
+      && [[ "$(remote "cat '${CDN_REMOTE_ROOT}/last-flip' 2>/dev/null || true")" != "$GITHUB_RUN_ID" ]]; then
+      echo "[sync-cdn] run $GITHUB_RUN_ID did not flip the CDN — nothing to roll back"
+      exit 0
+    fi
+    launcher_rc=0
+    launcher_host rollback || launcher_rc=$?
     remote bash -s <<EOF
 set -euo pipefail
 ROOT='${CDN_REMOTE_ROOT}'
@@ -386,8 +415,10 @@ ROOT='${CDN_REMOTE_ROOT}'
 rm -rf "\$ROOT/html/latest"
 mkdir -p "\$ROOT/html/latest"
 cp -a "\$ROOT/previous-latest/." "\$ROOT/html/latest/"
+rm -f "\$ROOT/last-flip"
 EOF
     reload_nginx
+    [[ $launcher_rc -eq 0 ]] || { echo "::error::launcher files were not rolled back"; exit "$launcher_rc"; }
     echo "[sync-cdn] rollback ok"
     ;;
   verify-mount)

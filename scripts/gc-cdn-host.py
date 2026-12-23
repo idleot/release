@@ -102,8 +102,10 @@ def main() -> int:
     keep: set[str] = set()
     for path in lists:
         walk(load(path), keep)
-    for path in sorted((html / "launcher").rglob("*.json")) if (html / "launcher").is_dir() else []:
-        walk(load(path), keep)
+    # previous-launcher/ and next-launcher/: a rollback, or the release staged next.
+    for tree in (html / "launcher", root / "previous-launcher", root / "next-launcher"):
+        for path in sorted(tree.rglob("*.json")) if tree.is_dir() else []:
+            walk(load(path), keep)
 
     cutoff = time.time() - grace_hours * 3600
     for kind, base, name_of in (

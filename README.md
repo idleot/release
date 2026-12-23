@@ -61,11 +61,12 @@ launcher (`/launcher/tibiametadata.json`).
   `server` / `portal` / `cdn`.
 - **CDN** — thin `ghcr.io/idleot/cdn:runtime-*` (nginx + config). Site tree on
   the host at `/data/idleot-cdn/html` (compose bind-mount). Bundle uploads
-  immutable blobs with `sync-cdn.sh blobs`, then Deploy CDN runs
-  `sync-cdn.sh flip` for `latest/` + `releases/`. Public tip:
+  immutable blobs with `sync-cdn.sh blobs` and stages the launcher packages in
+  `next-launcher/`, then Deploy CDN runs `sync-cdn.sh flip`, which swaps
+  `latest/`, `releases/` and `launcher/`. Public tip:
   `https://static.idleot.com`.
 - **Auto rollback** — restores server/portal tags and `sync-cdn.sh rollback`
-  for `latest/` on the volume.
+  for `latest/` and `launcher/` on the volume, if this run had flipped them.
 
 - **Tag cuts** — always `components=all` (server + clients + portal together).
 - **Manual** — `components` = `auto | all | client | server | portal |
@@ -181,7 +182,7 @@ Release path for binaries:
 
 ```text
 tag → resolve → build missing images → assemble+emit_cip
-  → sync-cdn blobs → server bounce (if needed) → sync-cdn flip latest/releases
+  → sync-cdn blobs → server bounce (if needed) → sync-cdn flip latest/releases/launcher
 ```
 
 - **Desktop:** `qtclient-desktop` + installers → `tibiaclient-{windows,macos,linux}-current`
