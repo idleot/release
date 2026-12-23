@@ -410,14 +410,21 @@ jobs:
       - name: Strip debug info from the Linux tip
         if: matrix.plat == 'linux-x64'
         run: |
-          for bin in client launcher; do
-            f="$RUNNER_TEMP/pack/linked-tip/bin/$bin"
+          # The tip has the client twice: engine/ is what players download, bin/ feeds
+          # the installer.
+          cd "$RUNNER_TEMP/pack/linked-tip"
+          test -f engine/client
+          while IFS= read -r f; do
             id="$(readelf -n "$f" | grep 'Build ID')"
             before="$(stat -c %s "$f")"
             strip --strip-debug "$f"
             [[ "$(readelf -n "$f" | grep 'Build ID')" == "$id" ]]
-            echo "$bin: $((before / 1000000)) MB → $(($(stat -c %s "$f") / 1000000)) MB"
-          done
+            if readelf -SW "$f" | grep -F .debug_info; then
+              echo "::error::$f still has debug info" >&2
+              exit 1
+            fi
+            echo "$f: $((before / 1000000)) MB → $(($(stat -c %s "$f") / 1000000)) MB"
+          done < <(find . -type f \( -name client -o -name launcher \))
 
       # Keep only what this build used, so the entry does not grow release after release.
       # A failed build skips this: it did not get to use everything.
