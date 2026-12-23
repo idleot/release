@@ -68,7 +68,6 @@ jobs:
     if: inputs.build_desktop
     # MACOS_RUNNER (repo variable): label of another Mac runner when GitHub has none free.
     runs-on: ${{ matrix.plat == 'macos-arm64' && vars.MACOS_RUNNER || matrix.runner }}
-    continue-on-error: ${{ matrix.optional }}
     strategy:
       fail-fast: false
       matrix:
@@ -78,20 +77,16 @@ jobs:
             kit: linux-x64
             triplet: x64-linux-static
             os_slug: linux
-            optional: false
           - plat: macos-arm64
             runner: macos-15
             kit: macos-arm64
             triplet: arm64-osx-static
             os_slug: macos
-            optional: true
           - plat: windows-x64
             runner: windows-2022
             kit: windows-x64
             triplet: x64-windows-static-md
             os_slug: windows
-            # Optional: Git Bash tar/path flakes must not block wasm/linux tip flip.
-            optional: true
     environment: release
     env:
       QTCLIENT_HOST_BUILD_ID: ${{ inputs.qtclient_sha }}
