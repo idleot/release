@@ -89,8 +89,8 @@ Caches:
   compiler differs from the hosted runner's.
 - **Qt kits** (`.cache/qt-kit/`) in the Actions cache, built packs on GHCR.
 
-`build-client.yml` runs one build at a time per qtclient + pack pin: a Release that
-starts during the warm build of the same pins waits and reuses its tips.
+Only a Release builds the client; there is no separate warm build. Tips already in
+GHCR for the same qtclient + pack pin are reused.
 
 `client-builder-linux` is built
 in-repo for a future linux container path (image needs cmake/oras/zstd first).

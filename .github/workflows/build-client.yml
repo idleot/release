@@ -6,9 +6,9 @@
 #
 # Tip images: qtclient-wasm / qtclient-desktop tagged by qtclient+pack
 #   (${idleot_client_sha}-host-${qtclient_sha}) and aliased to :${qtclient_sha}.
+#
+# Only release.yml calls this; releases run one at a time, so no two builds overlap.
 name: Build client
-
-run-name: Assemble client ${{ inputs.qtclient_sha || inputs.otclient_sha }} ${{ inputs.release_id }}
 
 on:
   workflow_call:
@@ -37,36 +37,11 @@ on:
         value: ${{ jobs.check.outputs.desktop_image }}
       tip_tag:
         value: ${{ jobs.check.outputs.pack_tag }}
-  workflow_dispatch:
-    inputs:
-      qtclient_sha:
-        description: qtclient commit SHA (full); qtclient host artifact tag
-        required: false
-        default: ""
-      otclient_sha:
-        description: Compat alias for qtclient_sha
-        required: false
-        default: ""
-      idleot_client_sha:
-        description: idleot/idleot-client pack SHA (full)
-        required: false
-        default: ""
-      release_id:
-        description: Correlation id (set by release.yml)
-        default: ""
 
 permissions:
   contents: read
   packages: write
   actions: write
-
-# The warm build (umbrella push) and the Release (umbrella tag) often start together on
-# the same pins. The second waits, then finds the tips in GHCR and skips the build; if
-# the first failed, it builds. GitHub keeps one waiting run per group: a third for the
-# same pins cancels the one waiting.
-concurrency:
-  group: build-client-${{ inputs.qtclient_sha || inputs.otclient_sha }}-${{ inputs.idleot_client_sha }}
-  cancel-in-progress: false
 
 env:
   REGISTRY: ghcr.io/${{ github.repository_owner }}
