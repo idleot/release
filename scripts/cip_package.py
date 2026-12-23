@@ -554,8 +554,8 @@ def emit_cip(
             wasm_rel = target.get("wasm")
             wasm_dir = out / wasm_rel if wasm_rel else None
             if wasm_dir and wasm_dir.is_dir():
-                # tibia.data is the Emscripten preload sidecar; qtloader fetches
-                # it next to tibia.js when /play boots the game.
+                # tibia.data is the Emscripten preload sidecar, fetched next to
+                # tibia.js. Only builds that preload files have one; Release does not.
                 required_wasm = {"tibia.js", "tibia.wasm"}
                 items = []
                 for name in ("tibia.js", "tibia.wasm", "tibia.data", "qtloader.js"):
@@ -565,8 +565,6 @@ def emit_cip(
                             raise SystemExit(
                                 f"[assemble] missing required {src} — refusing to ship a broken /play package"
                             )
-                        if name == "tibia.data":
-                            print(f"[assemble] warning: missing {src} — /play will 404 tibia.data")
                         continue
                     # Plain copy: qtloader fetches tibia.data next to the tip.
                     copy_plain(src, client_dir / name)
