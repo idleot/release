@@ -395,7 +395,8 @@ jobs:
           python3 -c 'import hashlib,sys; got=hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest(); sys.exit(0 if got==sys.argv[2] else "dump_syms sha256 mismatch")' \
             "$dir/$asset" "$sha"
           case "$asset" in
-            *.zip) (cd "$dir" && unzip -q -o "$asset") ;;
+            # Git Bash on the Windows runner has no unzip.
+            *.zip) python3 -m zipfile -e "$dir/$asset" "$dir" ;;
             *) tar -xJf "$dir/$asset" -C "$dir" ;;
           esac
           bin="$(find "$dir" -type f \( -name dump_syms -o -name dump_syms.exe \) | head -1)"

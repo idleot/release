@@ -119,7 +119,9 @@ def main() -> int:
             out = Path(tmp) / "module.sym"
             run = subprocess.run([dump_syms, str(path), "-o", str(out)], capture_output=True)
             if run.returncode != 0 or not out.is_file():
-                continue  # not a module dump_syms reads (scripts, data, PE without PDB)
+                # not a module dump_syms reads (scripts, data, PE without PDB)
+                print(f"[symbols] {path.name}: no symbols (dump_syms exit {run.returncode})")
+                continue
             with out.open("r", encoding="utf-8", errors="replace") as f:
                 parts = f.readline().split()
             if len(parts) < 5 or parts[0] != "MODULE":
