@@ -26,7 +26,10 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Iterable, Iterator
 
 # Monorepo / release checkout: apps/qtclient.
 _ROOT = Path(__file__).resolve().parents[2]
@@ -116,6 +119,28 @@ def _unpacked_map_from_assets(assets_json: Path) -> dict[str, dict]:
     return out
 
 
+def _store_packed(canon: Path, packed: bytes) -> None:
+    """Write a content blob once, whole. The first of two threads with the same
+    bytes wins, so every localfile hardlinks the same inode."""
+    if canon.is_file():
+        return
+    canon.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=canon.parent, prefix=".tmp-")
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(packed)
+        tmp.chmod(0o644)  # mkstemp makes 0600; nginx serves these
+        try:
+            os.link(tmp, canon)
+        except FileExistsError:
+            pass
+        except OSError:  # no hardlinks here
+            os.replace(tmp, canon)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def pack_file(
     out: Path,
     package_dir: Path,
@@ -148,9 +173,7 @@ def pack_file(
     packed = lzma.compress(data, format=lzma.FORMAT_ALONE)
     packed_hash = sha256_bytes(packed)
     canon = out / "content" / packed_hash[:2] / packed_hash
-    if not canon.is_file():
-        canon.parent.mkdir(parents=True, exist_ok=True)
-        canon.write_bytes(packed)
+    _store_packed(canon, packed)
     rel = localfile.lstrip("/") + ".lzma"
     _link_or_copy(canon, package_dir / rel)
     return {
@@ -163,6 +186,25 @@ def pack_file(
     }
 
 
+def pack_files(
+    out: Path,
+    package_dir: Path,
+    items: Iterable[tuple[Path, str]],
+    *,
+    prior_by_unpacked: dict[str, dict] | None = None,
+) -> Iterator[dict | None]:
+    """pack_file over (blob, localfile) pairs, one thread per core.
+
+    Yields in input order (None for a missing blob). Threads are enough: lzma
+    and sha256 release the GIL.
+    """
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
+        yield from pool.map(
+            lambda item: pack_file(out, package_dir, *item, prior_by_unpacked=prior_by_unpacked),
+            items,
+        )
+
+
 def records_from_list(out: Path, package_dir: Path, list_rel: str | None) -> list[dict]:
     if not list_rel:
         return []
@@ -172,12 +214,14 @@ def records_from_list(out: Path, package_dir: Path, list_rel: str | None) -> lis
     prior = _unpacked_map_from_assets(out / "launcher" / "assets-current" / "assets.json")
     records: list[dict] = []
     files = doc.get("files", {})
-    for index, (path, entry) in enumerate(files.items(), start=1):
-        if index == 1 or index % 500 == 0 or index == len(files):
-            print(f"[assemble] CIP {package_dir.name} {index}/{len(files)} {path}")
+    items = []
+    for path, entry in files.items():
         digest = entry.get("sha256", "")
-        blob = out / "content" / digest[:2] / digest
-        rec = pack_file(out, package_dir, blob, path.lstrip("/"), prior_by_unpacked=prior)
+        items.append((out / "content" / digest[:2] / digest, path.lstrip("/")))
+    packed = pack_files(out, package_dir, items, prior_by_unpacked=prior)
+    for index, (path, rec) in enumerate(zip(files, packed), start=1):
+        if index == 1 or index % 500 == 0 or index == len(files):
+            print(f"[assemble] CIP {package_dir.name} {index}/{len(files)} {path}", flush=True)
         if rec:
             records.append(rec)
         else:
@@ -376,10 +420,10 @@ def pack_tree(out: Path, package_dir: Path, tree: Path) -> list[dict]:
         return []
     records: list[dict] = []
     files = sorted(p for p in tree.rglob("*") if p.is_file())
-    for index, path in enumerate(files, start=1):
+    packed = pack_files(out, package_dir, [(p, p.relative_to(tree).as_posix()) for p in files])
+    for index, (path, rec) in enumerate(zip(files, packed), start=1):
         if index == 1 or index % 200 == 0 or index == len(files):
-            print(f"[assemble] CIP {package_dir.name} {index}/{len(files)} {path.relative_to(tree)}")
-        rec = pack_file(out, package_dir, path, path.relative_to(tree).as_posix())
+            print(f"[assemble] CIP {package_dir.name} {index}/{len(files)} {path.relative_to(tree)}", flush=True)
         if rec:
             records.append(rec)
     return records
@@ -462,16 +506,13 @@ def emit_cip(
             wasm_rel = (targets.get("web") or {}).get("wasm")
             wasm_dir = out / wasm_rel if wasm_rel else None
             if wasm_dir and wasm_dir.is_dir():
+                items = []
                 for name in ("launcher.js", "launcher.wasm", "qtloader.js"):
                     src = wasm_dir / name
                     copy_plain(src, launcher_dir / name)
-                    rec = pack_file(out, launcher_dir, src, name)
-                    if rec:
-                        launcher_records.append(rec)
-                for src, localfile in wasm_pack_files(wasm_dir, launcher_chrome_only=True):
-                    rec = pack_file(out, launcher_dir, src, localfile)
-                    if rec:
-                        launcher_records.append(rec)
+                    items.append((src, name))
+                items.extend(wasm_pack_files(wasm_dir, launcher_chrome_only=True))
+                launcher_records.extend(rec for rec in pack_files(out, launcher_dir, items) if rec)
         else:
             plat = INSTALLER_PLATFORM[os_name]
             tree = out / "installers" / plat
@@ -516,6 +557,7 @@ def emit_cip(
                 # tibia.data is the Emscripten preload sidecar; qtloader fetches
                 # it next to tibia.js when /play boots the game.
                 required_wasm = {"tibia.js", "tibia.wasm"}
+                items = []
                 for name in ("tibia.js", "tibia.wasm", "tibia.data", "qtloader.js"):
                     src = wasm_dir / name
                     if not src.is_file():
@@ -528,13 +570,12 @@ def emit_cip(
                         continue
                     # Plain copy: qtloader fetches tibia.data next to the tip.
                     copy_plain(src, client_dir / name)
-                    rec = pack_file(out, client_dir, src, f"{WEB_CLIENT_BIN}/{name}")
-                    if rec:
-                        files.append(rec)
-                for src, localfile in wasm_pack_files(wasm_dir, launcher_chrome_only=False):
-                    rec = pack_file(out, client_dir, src, f"{WEB_CLIENT_BIN}/{localfile}")
-                    if rec:
-                        files.append(rec)
+                    items.append((src, f"{WEB_CLIENT_BIN}/{name}"))
+                items.extend(
+                    (src, f"{WEB_CLIENT_BIN}/{localfile}")
+                    for src, localfile in wasm_pack_files(wasm_dir, launcher_chrome_only=False)
+                )
+                files.extend(rec for rec in pack_files(out, client_dir, items) if rec)
             exe = f"{WEB_CLIENT_BIN}/tibia.js"
         else:
             files.extend(records_from_list(out, client_dir, target.get("files")))
