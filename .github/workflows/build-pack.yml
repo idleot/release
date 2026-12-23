@@ -61,7 +61,8 @@ jobs:
     name: pack-mod-${{ matrix.plat }}
     needs: [meta]
     if: inputs.build_desktop
-    runs-on: ${{ matrix.runner }}
+    # MACOS_RUNNER (repo variable): label of another Mac runner when GitHub has none free.
+    runs-on: ${{ matrix.plat == 'macos-arm64' && vars.MACOS_RUNNER || matrix.runner }}
     continue-on-error: ${{ matrix.optional }}
     strategy:
       fail-fast: false
@@ -299,7 +300,8 @@ jobs:
     name: tip-link-${{ matrix.plat }}
     needs: [meta, pack-mod-desktop]
     if: inputs.build_desktop && always() && (needs.pack-mod-desktop.result == 'success' || needs.pack-mod-desktop.result == 'skipped')
-    runs-on: ${{ matrix.runner }}
+    # MACOS_RUNNER (repo variable): label of another Mac runner when GitHub has none free.
+    runs-on: ${{ matrix.plat == 'macos-arm64' && vars.MACOS_RUNNER || matrix.runner }}
     continue-on-error: ${{ matrix.optional }}
     strategy:
       fail-fast: false

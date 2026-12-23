@@ -322,7 +322,8 @@ jobs:
             os: windows-latest
           - platform: macos-arm64
             os: macos-15
-    runs-on: ${{ matrix.os }}
+    # MACOS_RUNNER (repo variable): label of another Mac runner when GitHub has none free.
+    runs-on: ${{ matrix.platform == 'macos-arm64' && vars.MACOS_RUNNER || matrix.os }}
     timeout-minutes: 60
     environment: release
     env:
@@ -451,8 +452,10 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq patchelf \
-            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
-            libxcb-util1 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 >/dev/null
+            libxcb-cursor0 libxcb-glx0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-render0 libxcb-shape0 libxcb-shm0 \
+            libxcb-sync1 libxcb-util1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 \
+            libxkbcommon-x11-0 >/dev/null
 
       - name: Resolve CIP Qt (for windeploy/macdeploy if re-bundle needed)
         id: cip
