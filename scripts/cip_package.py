@@ -339,7 +339,12 @@ def write_asset_lists(assets_dir: Path, records: list[dict]) -> dict:
             role = asset_role(str(rec.get("localfile") or ""))
             if role is None:
                 raise SystemExit(f"[assemble] things file outside CipSoft's layout: {rec.get('localfile')}")
-            files.append({**rec, "localfile": asset_localfile(role[0], role[1], layout)})
+            record = {**rec, "localfile": asset_localfile(role[0], role[1], layout)}
+            # The client writes the player's markers into this file: the launcher
+            # installs it when missing and never replaces it on an update.
+            if role == ("minimap", "minimapmarkers.bin"):
+                record["keepexisting"] = True
+            files.append(record)
         docs[name] = {"files": files}
         write_json(assets_dir / name, docs[name])
     # map.dat names CipSoft's satellite-/minimap-*.bmp.lzma map tiles and the
