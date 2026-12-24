@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rsync an assembled CDN delta onto the Coolify host volume.
+# Rsync an assembled CDN delta onto the host volume.
 #   sync-cdn.sh blobs <site-dir>    # upload immutable trees, stage launcher/ (safe before gate)
 #   sync-cdn.sh flip <site-dir>     # swap latest/ + releases/ + launcher/ (after gate), GC host store
 #   sync-cdn.sh push <site-dir>     # blobs + flip
@@ -91,7 +91,6 @@ rsync_retry() {
   done
 }
 
-# Coolify names dockerimage apps as <uuid>-<timestamp>, not idleot-cdn.
 # Prefer image ghcr.io/idleot/cdn; fall back to name / mount path.
 cdn_container_id_cmd() {
   cat <<'EOS'
@@ -118,7 +117,7 @@ fi
 EOF
 }
 
-# Fail fast when Coolify started the thin image without the host volume mount
+# Fail fast when the thin image started without the host volume mount
 # (serves stock nginx welcome + baked /healthz, 404 on /latest/*).
 # require_release=1 also demands latest/release.json on host and in the container.
 verify_cdn() {
@@ -129,7 +128,7 @@ HTML='${CDN_REMOTE_ROOT}/html'
 REQUIRE_RELEASE='${require_release}'
 $(cdn_container_id_cmd)
 if [[ -z "\${cid:-}" ]]; then
-  echo "::error::no running idleot/cdn container (Coolify uuid name or ghcr.io/idleot/cdn)"
+  echo "::error::no running idleot/cdn container (ghcr.io/idleot/cdn)"
   docker ps --format '{{.Names}} {{.Image}}' || true
   exit 1
 fi
@@ -137,8 +136,7 @@ mount_ok="\$(docker inspect "\$cid" --format '{{range .Mounts}}{{println .Source
   | awk '\$2 == "/usr/share/nginx/html" && \$1 ~ /idleot-cdn/ {print "yes"; exit}')"
 if [[ "\$mount_ok" != "yes" ]]; then
   echo "::error::cdn container is not mounting ${CDN_REMOTE_ROOT}/html at /usr/share/nginx/html"
-  echo "::error::Coolify custom_docker_run_options must include: -v ${CDN_REMOTE_ROOT}/html:/usr/share/nginx/html:ro"
-  echo "::error::Redeploy often drops the mount — restart the app after setting run options."
+  echo "::error::the cdn service in the stack docker-compose.yml must mount ${CDN_REMOTE_ROOT}/html:/usr/share/nginx/html:ro"
   docker inspect "\$cid" --format '{{range .Mounts}}{{println .Source "->" .Destination}}{{end}}' || true
   exit 1
 fi

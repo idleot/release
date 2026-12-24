@@ -48,6 +48,6 @@ if [[ "${SERVER:-false}" == "true" ]]; then
   : "${CRYSTAL_SHA:?}"
   need crystalserver "$CRYSTAL_SHA" "game server"
 fi
-# Portal images are private to idleot/portal; skip imagetools here (Coolify pulls).
+# Portal images are private to idleot/portal; skip imagetools here (the host pulls).
 
 exit "$missing"

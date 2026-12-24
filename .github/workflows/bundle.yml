@@ -1,13 +1,13 @@
 ---
 # Assemble the CDN site tree from exact slice tags, push a thin nginx runtime
 # image when config changes, and leave the tree for release.yml to rsync onto
-# the Coolify host volume. Does not flip live CDN or move :latest.
+# the host volume. Does not flip live CDN or move :latest.
 #
 # Host volume is source of truth for blobs. CI pulls only latest/ + releases/
 # (~MBs) for history, assembles new slices, then sync-cdn merges additively.
 #
 # Targets — repository variable IDLEOT_CDN_TARGETS (default "image"):
-#   image  Coolify idleot-cdn (thin runtime + /data/idleot-cdn/html volume)
+#   image  stack cdn service (thin runtime + /data/idleot-cdn/html volume)
 #   pages  GitHub Pages for this repo (same tree)
 name: CDN bundle
 
@@ -253,10 +253,16 @@ jobs:
       - name: Runtime image tag
         id: runtime
         run: |
-          # Content-address qtclient/portal apps/cdn so Coolify only redeploys when they change.
+          # Content-address qtclient/portal apps/cdn so the CDN only redeploys when they change.
           hash="$(cat portal-cdn/apps/cdn/Dockerfile portal-cdn/apps/cdn/nginx.conf | sha256sum | cut -c1-12)"
           echo "tag=runtime-${hash}" >> "$GITHUB_OUTPUT"
           echo "runtime_tag=runtime-${hash}" >> "$GITHUB_STEP_SUMMARY"
+
+      # The production host is ARM (Oracle Ampere); the job itself stays x86.
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -266,6 +272,7 @@ jobs:
         with:
           context: portal-cdn/apps/cdn
           file: portal-cdn/apps/cdn/Dockerfile
+          platforms: linux/arm64
           push: true
           provenance: false
           sbom: false

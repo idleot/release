@@ -4,28 +4,14 @@
 #   deployctl deploy server|portal|cdn|metrics <tag>
 #   deployctl get-image|get-env|image|env ...
 #
-# Backend: IDLEOT_DEPLOY_BACKEND=compose-ssh|coolify (default compose-ssh).
-# compose-ssh uses COMPOSE_SSH_* or CDN_SSH_* and COMPOSE_REMOTE_DIR
-# (default /opt/idleot/stack). coolify uses COOLIFY_* (legacy).
+# Backend: IDLEOT_DEPLOY_BACKEND=compose-ssh (the default and only one). Uses
+# COMPOSE_SSH_* or CDN_SSH_* and COMPOSE_REMOTE_DIR (default /opt/idleot/stack).
 set -euo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND="${IDLEOT_DEPLOY_BACKEND:-compose-ssh}"
 REMOTE_DIR="${COMPOSE_REMOTE_DIR:-/opt/idleot/stack}"
 # One SSH identity file for the whole process (avoid per-call trap clobber).
 COMPOSE_SSH_KEYFILE=""
-
-app_uuid() {
-  case "$1" in
-    server)  printf '%s' "${COOLIFY_SERVER_UUID:-}" ;;
-    portal)  printf '%s' "${COOLIFY_PORTAL_UUID:-${COOLIFY_AAC_UUID:-}}" ;;
-    cdn)     printf '%s' "${COOLIFY_CDN_UUID:-}" ;;
-    metrics) printf '%s' "${COOLIFY_METRICS_UUID:-}" ;;
-    *) echo "deployctl: unknown app '$1'" >&2; exit 2 ;;
-  esac
-}
-
-coolify() { bash "$HERE/coolify.sh" "$@"; }
 
 compose_ssh_cleanup() {
   [[ -n "${COMPOSE_SSH_KEYFILE:-}" ]] && rm -f "$COMPOSE_SSH_KEYFILE"
@@ -96,11 +82,14 @@ repo=\$(docker compose config --images $svc_q 2>/dev/null | head -1 | sed -E 's/
 if [[ -n "\$repo" ]]; then
   used=\$(docker ps -a --format '{{.Image}}' | xargs -r docker inspect --format '{{.Id}}' 2>/dev/null | sort -u)
   docker images "\$repo" --format '{{.Repository}}:{{.Tag}} {{.ID}}' | while read -r ref id; do
+    # The tag being deployed may exist only on this host (rollback).
+    [[ "\$ref" == "\$repo:"$tag_q ]] && continue
     full=\$(docker inspect --format '{{.Id}}' "\$id")
     grep -qx "\$full" <<<"\$used" || docker rmi "\$ref" >/dev/null 2>&1 || true
   done
 fi
-docker compose pull $svc_q
+# An image loaded by hand is not in GHCR; the copy on the host is good enough.
+docker compose pull $svc_q || docker image inspect "\$repo:"$tag_q >/dev/null
 # Same-tag re-promote must recreate: compose otherwise leaves a stuck
 # "Running" container (www 502) untouched.
 docker compose up -d --force-recreate --no-deps $svc_q
@@ -156,16 +145,17 @@ EOF
 cmd="${1:-}"; shift || true
 [[ -n "$cmd" ]] || { echo "usage: deployctl deploy|image|env|get-image|get-env ..." >&2; exit 2; }
 
-if [[ "$BACKEND" == compose-ssh ]]; then
-  case "$cmd" in
-    deploy) compose_deploy "$1" "${2:-}" ;;
-    image)
-      app="$1"; tag="$2"
-      key="$(compose_tag_env "$app")"
-      remote_q="$(printf %q "$REMOTE_DIR")"
-      key_q="$(printf %q "$key")"
-      tag_q="$(printf %q "$tag")"
-      compose_ssh "bash -s" <<EOF
+[[ "$BACKEND" == compose-ssh ]] || { echo "deployctl: unknown backend '$BACKEND'" >&2; exit 2; }
+
+case "$cmd" in
+  deploy) compose_deploy "$1" "${2:-}" ;;
+  image)
+    app="$1"; tag="$2"
+    key="$(compose_tag_env "$app")"
+    remote_q="$(printf %q "$REMOTE_DIR")"
+    key_q="$(printf %q "$key")"
+    tag_q="$(printf %q "$tag")"
+    compose_ssh "bash -s" <<EOF
 set -euo pipefail
 cd $remote_q
 touch .env
@@ -176,33 +166,33 @@ else
   printf '%s=%s\n' $key_q $tag_q >> .env
 fi
 EOF
-      ;;
-    env) echo "deployctl compose-ssh: env is a no-op" >&2 ;;
-    get-image) compose_get_image "$1" ;;
-    get-env)
-      key="$2"
-      remote_q="$(printf %q "$REMOTE_DIR")"
-      key_q="$(printf %q "$key")"
-      compose_ssh "bash -s" <<EOF
+    ;;
+  env) echo "deployctl compose-ssh: env is a no-op" >&2 ;;
+  get-image) compose_get_image "$1" ;;
+  get-env)
+    key="$2"
+    remote_q="$(printf %q "$REMOTE_DIR")"
+    key_q="$(printf %q "$key")"
+    compose_ssh "bash -s" <<EOF
 set -euo pipefail
 cd $remote_q
 grep -E '^'"$key_q"'=' .env 2>/dev/null | head -1 | cut -d= -f2- || true
 EOF
-      ;;
-    logs)
-      app="$1"
-      lines="${2:-200}"
-      # Known apps map to compose services; otherwise treat arg as a raw
-      # compose service name (e.g. mariadb, traefik).
-      if svc="$(compose_service "$app" 2>/dev/null)"; then
-        :
-      else
-        svc="$app"
-      fi
-      remote_q="$(printf %q "$REMOTE_DIR")"
-      svc_q="$(printf %q "$svc")"
-      lines_q="$(printf %q "$lines")"
-      compose_ssh "bash -s" <<EOF
+    ;;
+  logs)
+    app="$1"
+    lines="${2:-200}"
+    # Known apps map to compose services; otherwise treat arg as a raw
+    # compose service name (e.g. mariadb, traefik).
+    if svc="$(compose_service "$app" 2>/dev/null)"; then
+      :
+    else
+      svc="$app"
+    fi
+    remote_q="$(printf %q "$REMOTE_DIR")"
+    svc_q="$(printf %q "$svc")"
+    lines_q="$(printf %q "$lines")"
+    compose_ssh "bash -s" <<EOF
 set -euo pipefail
 cd $remote_q
 echo "=== docker compose ps (all) ==="
@@ -219,17 +209,17 @@ else
   echo "(no container for $svc_q)"
 fi
 EOF
-      ;;
-    remote)
-      # Run an arbitrary bash snippet under COMPOSE_REMOTE_DIR.
-      # Base64 the snippet: an unquoted heredoc would expand $DUMP/$DBUSER
-      # on the Actions runner before SSH (empty redirects, false success).
-      remote_q="$(printf %q "$REMOTE_DIR")"
-      snippet="${1:?deployctl remote needs a bash snippet}"
-      b64="$(printf '%s' "$snippet" | base64 | tr -d '\n')"
-      # Write to a temp file — `base64 -d | bash -s` lets `docker compose exec`
-      # steal the rest of the script from stdin (dump never ran, exit 0).
-      compose_ssh "bash -s" <<EOF
+    ;;
+  remote)
+    # Run an arbitrary bash snippet under COMPOSE_REMOTE_DIR.
+    # Base64 the snippet: an unquoted heredoc would expand $DUMP/$DBUSER
+    # on the Actions runner before SSH (empty redirects, false success).
+    remote_q="$(printf %q "$REMOTE_DIR")"
+    snippet="${1:?deployctl remote needs a bash snippet}"
+    b64="$(printf '%s' "$snippet" | base64 | tr -d '\n')"
+    # Write to a temp file — `base64 -d | bash -s` lets `docker compose exec`
+    # steal the rest of the script from stdin (dump never ran, exit 0).
+    compose_ssh "bash -s" <<EOF
 set -euo pipefail
 cd $remote_q
 tmp=\$(mktemp)
@@ -237,49 +227,6 @@ trap 'rm -f "\$tmp"' EXIT
 echo '$b64' | base64 -d > "\$tmp"
 bash "\$tmp"
 EOF
-      ;;
-    *) echo "deployctl compose-ssh: unknown cmd $cmd" >&2; exit 2 ;;
-  esac
-  exit 0
-fi
-
-# ---- coolify (legacy) ----
-case "$cmd" in
-  deploy)
-    app="$1"; tag="${2:-}"; name="${3:-}"
-    uuid="$(app_uuid "$app")"
-    [[ -n "$uuid" ]] || { echo "deployctl: set Coolify UUID for $app" >&2; exit 1; }
-    if [[ "$app" == server ]]; then
-      [[ -n "$tag" ]] || { echo "deployctl: deploy server needs IMAGE_TAG" >&2; exit 2; }
-      coolify env "$uuid" IMAGE_TAG "$tag"
-    elif [[ -n "$tag" ]]; then
-      if [[ -n "$name" ]]; then coolify image "$uuid" "$tag" "$name"
-      else coolify image "$uuid" "$tag"; fi
-    fi
-    coolify deploy "$uuid"
     ;;
-  image)
-    app="$1"; tag="$2"; name="${3:-}"
-    uuid="$(app_uuid "$app")"
-    [[ -n "$uuid" ]] || { echo "deployctl: set Coolify UUID for $app" >&2; exit 1; }
-    if [[ -n "$name" ]]; then coolify image "$uuid" "$tag" "$name"
-    else coolify image "$uuid" "$tag"; fi
-    ;;
-  env)
-    uuid="$(app_uuid "$1")"
-    [[ -n "$uuid" ]] || { echo "deployctl: set Coolify UUID for $1" >&2; exit 1; }
-    coolify env "$uuid" "$2" "$3"
-    ;;
-  get-image)
-    uuid="$(app_uuid "$1")"
-    [[ -n "$uuid" ]] || { echo "deployctl: set Coolify UUID for $1" >&2; exit 1; }
-    coolify get-image "$uuid"
-    ;;
-  get-env)
-    uuid="$(app_uuid "$1")"
-    [[ -n "$uuid" ]] || { echo "deployctl: set Coolify UUID for $1" >&2; exit 1; }
-    coolify get-env "$uuid" "$2"
-    ;;
-  *)
-    echo "deployctl: unknown cmd $cmd" >&2; exit 2 ;;
+  *) echo "deployctl compose-ssh: unknown cmd $cmd" >&2; exit 2 ;;
 esac

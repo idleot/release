@@ -203,4 +203,4 @@ CDN through the `mods/idleot/brand.json` staged next to it.
 
 Every private package (`qtclient-wasm`, `qtclient-desktop`, `cdn`, `cdn-assets`,
 `crystalserver`) grants this repo **Actions access: Admin**. Portal images stay
-in `idleot/portal`; release only points Coolify at `portal:<sha>`.
+in `idleot/portal`; release only points the stack at `portal:<sha>`.
