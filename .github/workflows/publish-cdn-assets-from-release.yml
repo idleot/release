@@ -1,4 +1,4 @@
-# One-shot: pull a private cipsoft-data release asset (cdn-assets slice tarball)
+# One-shot: pull a private game-data release asset (cdn-assets slice tarball)
 # and push ghcr.io/idleot/cdn-assets. Used when a local publish cannot push
 # (operator PAT lacks write:packages) but CI GITHUB_TOKEN can.
 name: Publish cdn-assets from slice release
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       cipsoft_release_tag:
-        description: cipsoft-data release tag that holds the .tgz slice
+        description: game-data release tag that holds the .tgz slice
         required: true
         type: string
       asset_name:
@@ -37,7 +37,7 @@ jobs:
           ASSET: ${{ inputs.asset_name }}
         run: |
           set -euo pipefail
-          gh release download "$TAG" --repo idleot/cipsoft-data -p "$ASSET" -O slice.tgz
+          gh release download "$TAG" --repo idleot/game-data -p "$ASSET" -O slice.tgz
           ls -lh slice.tgz
 
       - name: Build and push ghcr.io/idleot/cdn-assets
