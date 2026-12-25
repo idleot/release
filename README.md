@@ -74,6 +74,7 @@ launcher (`/launcher/tibiametadata.json`).
 - **Rollback** — older tag + `skip_build`.
 - **GitHub has no free macOS machine** — `scripts/mac-runner-once.sh v1.4.0` starts the
   release with your Mac doing its macOS jobs. One run only; nothing to undo afterwards.
+  `--qt COMMIT` does the same for the Qt kits build of qtclient/Qt5.
 
 ### Speed
 

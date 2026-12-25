@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Release with this Mac doing the macOS jobs, then leave no trace.
+# Run a release, or the Qt kits build, with this Mac doing the macOS jobs; leave no trace.
 #
 #   scripts/mac-runner-once.sh v1.2.3 [COMPONENTS]   start a release (default: all)
-#   scripts/mac-runner-once.sh --run ID              serve a run started this way before
+#   scripts/mac-runner-once.sh --qt COMMIT           qtclient/Qt5 kits of that commit (kept if published)
+#   scripts/mac-runner-once.sh --run URL             serve a run started this way before
 #
-# For when GitHub has no free macOS machine. The release asks for a random one-time label,
+# For when GitHub has no free macOS machine. The run asks for a random one-time label,
 # and each macOS job of it gets a just-in-time runner here, which GitHub removes after that
 # one job. No setting or variable changes: every other run stays on GitHub's machines.
 # Starting a release cancels one in progress, as always.
@@ -14,11 +15,16 @@
 # admin of the repository, plus Xcode and Homebrew.
 set -euo pipefail
 
-REPO=idleot/release RUN="" REF="" COMPONENTS=all
+REPO=idleot/release WORKFLOW=release.yml BRANCH=main RUN="" INPUTS=()
 case "${1:-}" in
-  --run) RUN="${2:?--run needs a run id}" ;;
-  ""|-*) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
-  *) REF="$1" COMPONENTS="${2:-all}" ;;
+  --run)
+    [[ "${2:-}" =~ ^https://github.com/([^/]+/[^/]+)/actions/runs/([0-9]+) ]] || { echo "--run needs the run's URL" >&2; exit 2; }
+    REPO="${BASH_REMATCH[1]}" RUN="${BASH_REMATCH[2]}" ;;
+  --qt)
+    REPO=qtclient/Qt5 WORKFLOW=qtclient-kits.yml BRANCH=master
+    INPUTS=(-f "inputs[commit]=$(gh api "repos/$REPO/commits/${2:?--qt needs a commit}" --jq .sha)") ;;
+  ""|-*) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) INPUTS=(-f "inputs[ref]=$1" -f "inputs[components]=${2:-all}") ;;
 esac
 [[ "$(uname -sm)" == "Darwin arm64" ]] || { echo "needs an Apple silicon Mac" >&2; exit 1; }
 
@@ -97,8 +103,8 @@ curl -fsSL --retry 3 -o "$ROOT/runner.tgz" "$URL"
 
 if [[ -z "$RUN" ]]; then
   label="mac-once-$(uuidgen | tr 'A-F' 'a-f' | cut -c1-8)"
-  RUN="$(gh api -X POST "repos/$REPO/actions/workflows/release.yml/dispatches" \
-    -f ref=main -F return_run_details=true -f "inputs[ref]=$REF" -f "inputs[components]=$COMPONENTS" \
+  RUN="$(gh api -X POST "repos/$REPO/actions/workflows/$WORKFLOW/dispatches" \
+    -f "ref=$BRANCH" -F return_run_details=true "${INPUTS[@]}" \
     -f "inputs[macos_runner]=$label" --jq .workflow_run_id)"
 fi
 log "run https://github.com/$REPO/actions/runs/$RUN"
