@@ -369,31 +369,20 @@ def main() -> int:
         else:
             things = import_things(assets, out) or things
         # Loose /extras for /play Magical Archive (portal ensureSpellsExtrasFromCdn).
-        # Prefer the assets slice; fall back to release-vendored extras/ for older
-        # cdn-assets images that predate the extras publish.
+        # Only from the private assets slice — never keep extracted JSON in this repo.
         extras_src = assets / "extras"
         if extras_src.is_dir() and (extras_src / "spells-previews.json").is_file():
             copy_tree(extras_src, out / "extras")
             print("[assemble] extras/ ← assets slice (spells*.json for /play)")
         else:
             for name in ("spells.json", "spells-previews.json"):
-                for cand in (
-                    assets / "Contents" / "Resources" / "assets" / name,
-                    Path(__file__).resolve().parent.parent / "extras" / name,
-                ):
-                    if cand.is_file():
-                        dest = out / "extras" / name
-                        dest.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(cand, dest)
-                        break
+                cand = assets / "Contents" / "Resources" / "assets" / name
+                if cand.is_file():
+                    dest = out / "extras" / name
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(cand, dest)
             if (out / "extras" / "spells-previews.json").is_file():
-                print("[assemble] extras/ ← Contents/assets or release/extras")
-    elif not assets:
-        # No assets slice this cut — still ship vendored extras for /play.
-        vendored = Path(__file__).resolve().parent.parent / "extras"
-        if (vendored / "spells-previews.json").is_file():
-            copy_tree(vendored, out / "extras")
-            print("[assemble] extras/ ← release/extras (no assets slice)")
+                print("[assemble] extras/ ← Contents/assets")
     for name in THINGS_TARGETS:
         if name in release["targets"]:
             if things:
