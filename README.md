@@ -72,6 +72,8 @@ launcher (`/launcher/tibiametadata.json`).
 - **Manual** — `components` = `auto | all | client | server | portal |
   launcher | server+portal | assets` (`auto` = pin-diff since previous `v*`).
 - **Rollback** — older tag + `skip_build`.
+- **GitHub has no free macOS machine** — `scripts/mac-runner-once.sh v1.4.0` starts the
+  release with your Mac doing its macOS jobs. One run only; nothing to undo afterwards.
 
 ### Speed
 
@@ -86,7 +88,7 @@ Caches:
 - **ccache** — one Actions entry per platform, `ccache-pack-<os>-…`. Each build
   restores the newest, saves its own, and deletes the ones it replaces.
 - **vcpkg** — read from qtclient's GHCR tip. Only archives GHCR lacks go to the
-  Actions cache (`vcpkg-local-…`); the self-hosted Mac needs this because its
+  Actions cache (`vcpkg-local-…`); a lent Mac needs this because its
   compiler differs from the hosted runner's.
 - **Qt kits** (`.cache/qt-kit/`) in the Actions cache, built packs on GHCR.
 

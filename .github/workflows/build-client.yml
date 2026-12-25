@@ -30,6 +30,10 @@ on:
       release_id:
         type: string
         default: ""
+      macos_runner:
+        type: string
+        required: false
+        default: ""
     outputs:
       revision:
         value: ${{ jobs.check.outputs.revision }}
@@ -169,6 +173,7 @@ jobs:
       idleot_client_sha: ${{ inputs.idleot_client_sha }}
       build_desktop: ${{ needs.check.outputs.desktop != 'true' }}
       build_wasm: ${{ needs.check.outputs.wasm != 'true' }}
+      macos_runner: ${{ inputs.macos_runner }}
 
   wasm:
     name: Assemble WASM tip
@@ -309,8 +314,8 @@ jobs:
             os: windows-latest
           - platform: macos-arm64
             os: macos-15
-    # MACOS_RUNNER (repo variable): label of another Mac runner when GitHub has none free.
-    runs-on: ${{ matrix.platform == 'macos-arm64' && vars.MACOS_RUNNER || matrix.os }}
+    # macos_runner: one-time label of a Mac lent to this run (scripts/mac-runner-once.sh).
+    runs-on: ${{ matrix.platform == 'macos-arm64' && inputs.macos_runner || matrix.os }}
     timeout-minutes: 60
     environment: release
     env:

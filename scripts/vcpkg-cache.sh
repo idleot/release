@@ -4,7 +4,7 @@
 #   .cache/vcpkg        what qtclient CI publishes on GHCR. Read only here, and never
 #                       saved to the Actions cache (1-2.5 GB per platform of a 10 GB quota).
 #   .cache/vcpkg-local  archives GHCR did not have, built by this repo's jobs. Normally
-#                       empty; the self-hosted Mac needs it, because its compiler differs
+#                       empty; a lent Mac needs it, because its compiler differs
 #                       from the hosted runner's and no GHCR archive matches.
 #
 #   vcpkg-cache.sh pull <image> <triplet> <vcpkg.json>

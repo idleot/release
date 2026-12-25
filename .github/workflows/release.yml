@@ -39,6 +39,10 @@ on:
         description: Build client/server/portal when GHCR tags are missing (slow)
         type: boolean
         default: true
+      macos_runner:
+        description: Set by scripts/mac-runner-once.sh; leave empty for GitHub's machines
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -133,6 +137,7 @@ jobs:
       qtclient_sha: ${{ needs.resolve.outputs.qtclient_sha }}
       idleot_client_sha: ${{ needs.resolve.outputs.idleot_client_sha }}
       release_id: ${{ needs.resolve.outputs.release_id }}
+      macos_runner: ${{ inputs.macos_runner }}
 
   build-launcher:
     name: Build launcher
