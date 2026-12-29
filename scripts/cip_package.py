@@ -672,54 +672,35 @@ def emit_cip(
     }
     write_json(out / "launcher" / "tibiametadata.json", metadata)
     print(f"[assemble] tip variant={tip_variant} directoryname={tip_dir}")
-    # Prefer release-vendored tips (idleot/release CI has no otclient/ tree), then
-    # monorepo apps/qtclient/data, then whatever --previous already put in out/.
-    release_root = Path(__file__).resolve().parents[1]
-    hint_candidates = (
-        release_root / "vendor" / "launcher-hints" / "hints.json",
-        Path(__file__).resolve().parents[2] / "otclient" / "data" / "hints.json",
-    )
+    # CipSoft's hints and their images live in the private game-data repository
+    # (hints/): its checkout in CI (QTCLIENT_CIPSOFT_DIR), apps/game-data in the
+    # umbrella. Without it, what --previous already put in out/ stays.
+    apps_root = Path(__file__).resolve().parents[2]
+    env_cipsoft = os.environ.get("QTCLIENT_CIPSOFT_DIR", "").strip()
+    hints_root = (Path(env_cipsoft) if env_cipsoft else apps_root / "game-data") / "hints"
+    if env_cipsoft and not (hints_root / "hints.json").is_file():
+        raise SystemExit(f"[assemble] no hints.json in {hints_root}")
     hints = out / "hints.json"
-    vendored_hints = next((p for p in hint_candidates if p.is_file()), None)
-    if vendored_hints is not None:
-        hints.write_bytes(vendored_hints.read_bytes())
-    elif not hints.is_file():
-        write_json(hints, {"hints": ["Welcome to IdleOT."]})
-    # CIP tip art: copy the whole images/ tree (news, mmorpg, …) when vendored.
-    image_roots = (
-        release_root / "vendor" / "launcher-hints" / "images",
-        Path(__file__).resolve().parents[2] / "otclient" / "data" / "images",
-    )
-    for images_src in image_roots:
-        if not images_src.is_dir():
-            continue
-        for path in images_src.rglob("*"):
+    if (hints_root / "hints.json").is_file():
+        hints.write_bytes((hints_root / "hints.json").read_bytes())
+        for path in sorted((hints_root / "images").rglob("*")):
             if not path.is_file():
                 continue
-            rel = path.relative_to(images_src)
-            # Skip client UI chrome under data/images — only tip paths (news/mmorpg/…).
-            if images_src.name == "images" and "otclient" in str(images_src) and rel.parts[0] not in (
-                "news",
-                "mmorpg",
-            ):
-                continue
-            target = out / "images" / rel
+            target = out / "images" / path.relative_to(hints_root / "images")
             target.parent.mkdir(parents=True, exist_ok=True)
             if not target.exists() or target.stat().st_size != path.stat().st_size:
                 shutil.copy2(path, target)
-        break
+    elif not hints.is_file():
+        write_json(hints, {"hints": ["Welcome to IdleOT."]})
     # /play + login splash + launcher chrome at tip /images/launcher/.
-    # Prefer product pack art (IdleOT), then release-vendored tips, then CIP carve.
+    # Prefer product pack art (IdleOT), then CIP carve.
     # Unchanged tip keeps CIP BackgroundImage so stock qtclient stays Tibia-looking.
-    # parents[2] = apps/ in the umbrella checkout; release CI sets IDLEOT_CLIENT_LAUNCHER_IMAGES.
-    apps_root = Path(__file__).resolve().parents[2]
+    # Release CI sets IDLEOT_CLIENT_LAUNCHER_IMAGES.
     env_chrome = os.environ.get("IDLEOT_CLIENT_LAUNCHER_IMAGES", "").strip()
     launcher_img_roots = (
         Path(env_chrome) if env_chrome else None,
         apps_root / "idleot-client" / "launcher" / "images" / "launcher",
-        release_root / "vendor" / "launcher-hints" / "images" / "launcher",
         apps_root / "qtclient" / "launcher" / "upstream" / "images" / "launcher",
-        apps_root / "otclient" / "src" / "tibia" / "launcher" / "images" / "launcher",
     )
     def _copy_launcher_chrome(src: Path) -> int:
         n = 0

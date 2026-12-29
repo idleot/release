@@ -122,10 +122,22 @@ jobs:
         with:
           repository: qtclient/qtclient
           ref: ${{ inputs.qtclient_sha }}
+          token: ${{ secrets.RELEASE_TOKEN }}
           path: qtclient-version
           persist-credentials: false
           sparse-checkout: client/tibia/client/gameclientbase.h
           sparse-checkout-cone-mode: false
+
+      # The hints CipSoft's launcher shows, with their images; private.
+      - name: Checkout CipSoft files (game-data hints)
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/game-data
+          token: ${{ secrets.RELEASE_TOKEN }}
+          path: _game-data
+          persist-credentials: false
+          sparse-checkout: hints
+          sparse-checkout-cone-mode: true
 
       - name: Login to GHCR
         uses: docker/login-action@v4
@@ -209,6 +221,7 @@ jobs:
         env:
           CDN_URL: ${{ vars.IDLEOT_CDN_URL || 'https://static.idleot.com' }}
           QTCLIENT_ROOT: ${{ github.workspace }}/qtclient-version
+          QTCLIENT_CIPSOFT_DIR: ${{ github.workspace }}/_game-data
         run: |
           prev=()
           [[ -d slices/previous/latest ]] && prev=(--previous slices/previous)
