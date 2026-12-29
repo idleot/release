@@ -123,6 +123,23 @@ jobs:
           persist-credentials: false
           submodules: false
 
+      # CipSoft's files the client build reads (cmake/CipSoftDir.cmake); private.
+      - name: Checkout CipSoft files (game-data)
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/game-data
+          token: ${{ secrets.RELEASE_TOKEN }}
+          path: _game-data
+          persist-credentials: false
+          sparse-checkout: |
+            client
+            launcher
+          sparse-checkout-cone-mode: true
+
+      - name: Point the build at them
+        shell: bash
+        run: echo "QTCLIENT_CIPSOFT_DIR=$GITHUB_WORKSPACE/_game-data" >> "$GITHUB_ENV"
+
       - uses: oras-project/setup-oras@v2
         with:
           version: 1.3.0
@@ -527,6 +544,23 @@ jobs:
           path: _qtclient
           persist-credentials: false
           submodules: false
+
+      # CipSoft's files the client build reads (cmake/CipSoftDir.cmake); private.
+      - name: Checkout CipSoft files (game-data)
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/game-data
+          token: ${{ secrets.RELEASE_TOKEN }}
+          path: _game-data
+          persist-credentials: false
+          sparse-checkout: |
+            client
+            launcher
+          sparse-checkout-cone-mode: true
+
+      - name: Point the build at them
+        shell: bash
+        run: echo "QTCLIENT_CIPSOFT_DIR=$GITHUB_WORKSPACE/_game-data" >> "$GITHUB_ENV"
 
       - uses: oras-project/setup-oras@v2
         with:
