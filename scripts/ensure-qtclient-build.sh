@@ -8,7 +8,7 @@
 # (push/PR/dispatch), or dispatch Client:ci, then poll GHCR for the SDK tip
 # (do not wait for the full desktop matrix).
 #
-# Usage: ensure-qtclient-host.sh <qtclient_sha> [release_id]
+# Usage: ensure-qtclient-build.sh <qtclient_sha> [release_id]
 # Env: GH_TOKEN, HOST_OWNER (default qtclient), QTCLIENT_REPO (default qtclient/qtclient)
 #
 # workflow_dispatch --ref must be a branch or tag name (not a bare SHA). When

@@ -1,6 +1,6 @@
 ---
 # Assemble release client slices from the qtclient tips built with the IdleOT pack in build-pack.
-# Pack builds need client-sdk only (ensure-qtclient-host). Desktop + wasm tips are the
+# Pack builds need client-sdk only (ensure-qtclient-build). Desktop + wasm tips are the
 # tip artifacts (desktop: mods/idleot/native/mod.* MODULE; wasm: static-ABI pack inside
 # tibia.wasm — no stock-ORAS merge fallback).
 #
@@ -158,7 +158,7 @@ jobs:
           # Release-owned qtclient publish when host ORAS missing (parallel with server/portal).
           # Then fail-fast on CIP Qt kits so pack jobs do not hang 1–2h in --pull-only.
           if [[ "$need_pack" == true ]]; then
-            bash scripts/ensure-qtclient-host.sh "$SHA" "$RELEASE_ID"
+            bash scripts/ensure-qtclient-build.sh "$SHA" "$RELEASE_ID"
             bash scripts/ensure-qt-kits.sh "$GITHUB_WORKSPACE/_qtclient" 900 30
           fi
 
@@ -243,7 +243,7 @@ jobs:
             exit 1
           }
           # wasm: the pack is static-ABI inside tibia.wasm — no native/.
-          bash _qtclient/scripts/lifecycle/lib/check-tip-pack-presence.sh \
+          bash _qtclient/scripts/lifecycle/lib/check-build-mod.sh \
             --tip "$tip" --id idleot --no-native
           mkdir -p "$RUNNER_TEMP/slice/.idleot"
           if [[ -f "$RUNNER_TEMP/slice/.qtclient/wasm.json" ]]; then
@@ -384,7 +384,7 @@ jobs:
           mkdir -p _qtclient/client/mods _qtclient/launcher/mods
           cp -a _idleot-client/client _qtclient/client/mods/idleot
           cp -a _idleot-client/launcher _qtclient/launcher/mods/idleot
-          # The qtclient tip built with QTCLIENT_PACKS (pack artifact pack-linked-tip-*).
+          # The qtclient tip built with QTCLIENT_MOD_PREFIXES (pack artifact pack-linked-tip-*).
           if [[ -d "$RUNNER_TEMP/pack/linked-tip" ]]; then
             cp -a "$RUNNER_TEMP/pack/linked-tip/." "$RUNNER_TEMP/client/"
             tip="$RUNNER_TEMP/client/engine"
@@ -398,7 +398,7 @@ jobs:
           # Ensure the pack + brand on tip (the tip artifact already has mods/idleot).
           if [[ ! -f "$tip/mods/idleot/mod.json" ]] && \
              [[ -z "$(find "$tip" -path '*/Contents/MacOS/mods/idleot/mod.json' 2>/dev/null | head -1)" ]]; then
-            bash _qtclient/scripts/lifecycle/lib/merge-pack-into-tip.sh \
+            bash _qtclient/scripts/lifecycle/lib/merge-mod-into-build.sh \
               --pack "$pack" --tip "$tip" --platform "${{ matrix.platform }}"
           fi
           bash _qtclient/scripts/lifecycle/lib/merge-launcher-brand.sh \
@@ -436,7 +436,7 @@ jobs:
             }
           fi
           # Desktop ships the pack MODULE (host API v9).
-          bash _qtclient/scripts/lifecycle/lib/check-tip-pack-presence.sh \
+          bash _qtclient/scripts/lifecycle/lib/check-build-mod.sh \
             --tip "$(dirname "$(dirname "$pack_tip")")" --id idleot --native
           echo "ENGINE_TIP=$tip" >> "$GITHUB_ENV"
 

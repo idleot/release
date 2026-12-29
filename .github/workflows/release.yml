@@ -4,7 +4,7 @@
 #
 # Tag cuts use components=all (atomic): qtclient host + packs + server + portal
 # build in parallel, then one promote. qtclient host is Release-owned via
-# ensure-qtclient-host.sh (dispatches qtclient Client:ci at the qtclient pin) — no
+# ensure-qtclient-build.sh (dispatches qtclient Client:ci at the qtclient pin) — no
 # qtclient-main warm dependency.
 #
 #   resolve -> qtclient host ‖ server ‖ portal ‖ (packs after qtclient)

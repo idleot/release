@@ -19,7 +19,7 @@ if ! oras pull "$REF" -o "$tmp" 2>"$tmp/err"; then
   echo "[client-sdk] miss $REF ($(head -c 160 "$tmp/err" 2>/dev/null || true))"
   exit 1
 fi
-layer="$(find "$tmp" -maxdepth 1 -type f \( -name '*.tgz' -o -name '*.tar.gz' -o -name 'client-sdk.tgz' -o -name 'host-sdk.tgz' \) | head -1 || true)"
+layer="$(find "$tmp" -maxdepth 1 -type f \( -name '*.tgz' -o -name '*.tar.gz' -o -name 'client-sdk.tgz' \) | head -1 || true)"
 [[ -n "$layer" ]] || layer="$(find "$tmp" -maxdepth 1 -type f | head -1 || true)"
 [[ -n "$layer" ]] || { echo "[client-sdk] no layer in $REF" >&2; exit 1; }
 tar -xzf "$layer" -C "$DEST"

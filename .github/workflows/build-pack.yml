@@ -3,7 +3,7 @@
 #
 # Host API v9 — one job per platform, two steps inside it:
 #   pack:  SDK → IdleOT MODULE / static-ABI .a  (needs client-sdk + CIP Qt only)
-#   tip:   QTCLIENT_PACKS=<prefix> → product tip (desktop brand.cmake / wasm link).
+#   tip:   QTCLIENT_MOD_PREFIXES=<prefix> → product tip (desktop brand.cmake / wasm link).
 #          The pack's brand and QML overrides are baked into the client, so this
 #          builds the qtclient host too; ccache keeps that to the files that changed.
 # One job, so there is one ccache save after both and no platform waits for another.
@@ -48,7 +48,7 @@ env:
   QTCLIENT_REPO: qtclient/qtclient
   IDLEOT_CLIENT_REPO: ${{ github.repository_owner }}/idleot-client
   HOST_OWNER: qtclient
-  QTCLIENT_HOST_BUILD_ID: ${{ inputs.qtclient_sha }}
+  QTCLIENT_BUILD_ID: ${{ inputs.qtclient_sha }}
   CCACHE_UNIQUE: ${{ inputs.idleot_client_sha }}-host-${{ inputs.qtclient_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
   # Fail-fast: kit preflight already gated; pack jobs must not hang 2h.
   QT_PULL_WAIT_SECS: '900'
@@ -93,7 +93,7 @@ jobs:
             os_slug: windows
     environment: release
     env:
-      QTCLIENT_HOST_BUILD_ID: ${{ inputs.qtclient_sha }}
+      QTCLIENT_BUILD_ID: ${{ inputs.qtclient_sha }}
     steps:
       - name: Checkout release (cache actions + scripts)
         uses: actions/checkout@v7
@@ -266,7 +266,7 @@ jobs:
             QTCLIENT_SDK_DIR="$sdk" bash scripts/lifecycle/build/sdk.sh
           fi
           prefix="$RUNNER_TEMP/pack-install/desktop"
-          bash scripts/ci/check-pack-sdk-build.sh --pack "$GITHUB_WORKSPACE/idleot-client" \
+          bash scripts/ci/check-mod-sdk-build.sh --mod "$GITHUB_WORKSPACE/idleot-client" \
             --sdk "$sdk" --prefix "$prefix" --build-dir "$RUNNER_TEMP/pack-build/desktop"
           ls "$prefix/mods/idleot/native/"mod.* >/dev/null 2>&1 || {
             echo "::error::pack MODULE missing: $prefix/mods/idleot/native/mod.*" >&2
@@ -290,14 +290,14 @@ jobs:
           oras push "ghcr.io/${{ github.repository_owner }}/pack-mod-idleot-${{ matrix.plat }}:${tag}" \
             "pack-mod.tgz:application/vnd.oci.image.layer.v1.tar+gzip"
 
-      - name: Build qtclient tip with IdleOT pack (QTCLIENT_PACKS)
+      - name: Build qtclient tip with IdleOT pack (QTCLIENT_MOD_PREFIXES)
         shell: bash
         working-directory: _qtclient
         env:
           QT_ROOT: ${{ runner.temp }}/Qt
           VCPKG_TARGET_TRIPLET: ${{ matrix.triplet }}
           VCPKG_MANIFEST_DIR: ${{ github.workspace }}/_qtclient
-          STOCK_HOST: '0'
+          NO_MODS: '0'
           QTCLIENT_ENABLE_MODS: 'ON'
           TIBIA_SITE_URL: ${{ vars.IDLEOT_SITE_URL || 'https://www.idleot.com' }}
           IDLEOT_SITE_URL: ${{ vars.IDLEOT_SITE_URL || 'https://www.idleot.com' }}
@@ -322,7 +322,7 @@ jobs:
             find "$prefix" -maxdepth 4 2>/dev/null | head -80 || true
             exit 1
           }
-          QTCLIENT_PACKS="$prefix" bash scripts/lifecycle/build/desktop.sh
+          QTCLIENT_MOD_PREFIXES="$prefix" bash scripts/lifecycle/build/desktop.sh
           bash scripts/lifecycle/build/desktop.sh --launcher
           bin="$(bash scripts/lifecycle/lib/find-client-bin.sh . 2>/dev/null || true)"
           [[ -n "$bin" && -e "$bin" ]] || {
@@ -338,11 +338,11 @@ jobs:
             pack="$(find "$tip" -path '*/mods/idleot/mod.json' 2>/dev/null | head -1 | xargs dirname || true)"
           fi
           [[ -n "${pack:-}" && -f "$pack/mod.json" ]] || {
-            echo "::error::tip mods/idleot/mod.json missing (QTCLIENT_PACKS stage)" >&2
+            echo "::error::tip mods/idleot/mod.json missing (QTCLIENT_MOD_PREFIXES stage)" >&2
             find "$tip" -path '*/mods/*' 2>/dev/null | head -40 || true
             exit 1
           }
-          bash scripts/lifecycle/lib/check-tip-pack-presence.sh \
+          bash scripts/lifecycle/lib/check-build-mod.sh \
             --tip "$(dirname "$(dirname "$pack")")" --id idleot --native
           python3 "$GITHUB_WORKSPACE/scripts/stamp-mod-urls.py" "$pack/mod.json" \
             --site "$TIBIA_SITE_URL" --asset "$TIBIA_ASSET_BASE" --payments "$QTCLIENT_PAYMENTS_URL"
@@ -498,7 +498,7 @@ jobs:
     runs-on: ubuntu-24.04
     environment: release
     env:
-      QTCLIENT_HOST_BUILD_ID: ${{ inputs.qtclient_sha }}
+      QTCLIENT_BUILD_ID: ${{ inputs.qtclient_sha }}
     steps:
       - name: Checkout release (cache actions + scripts)
         uses: actions/checkout@v7
@@ -647,9 +647,9 @@ jobs:
             QTCLIENT_SDK_DIR="$sdk" bash scripts/lifecycle/build/sdk.sh --wasm
           fi
           prefix="$RUNNER_TEMP/pack-install/wasm"
-          bash scripts/ci/check-pack-sdk-build.sh --pack "$GITHUB_WORKSPACE/idleot-client" --wasm \
+          bash scripts/ci/check-mod-sdk-build.sh --mod "$GITHUB_WORKSPACE/idleot-client" --wasm \
             --sdk "$sdk" --prefix "$prefix" --build-dir "$RUNNER_TEMP/pack-build/wasm"
-          test -f "$prefix/lib/cmake/QtClientPack_idleot/QtClientPack_idleotConfig.cmake" || {
+          test -f "$prefix/lib/cmake/QtClientMod_idleot/QtClientMod_idleotConfig.cmake" || {
             echo "::error::pack static-ABI export missing under $prefix/lib/cmake" >&2
             exit 1
           }
@@ -675,7 +675,7 @@ jobs:
           QT_ROOT: ${{ runner.temp }}/Qt
           VCPKG_TARGET_TRIPLET: wasm32-emscripten
           VCPKG_MANIFEST_DIR: ${{ github.workspace }}/_qtclient
-          STOCK_HOST: '0'
+          NO_MODS: '0'
           QTCLIENT_ENABLE_MODS: 'ON'
           TIBIA_SITE_URL: ${{ vars.IDLEOT_SITE_URL || 'https://www.idleot.com' }}
           IDLEOT_SITE_URL: ${{ vars.IDLEOT_SITE_URL || 'https://www.idleot.com' }}
@@ -689,12 +689,12 @@ jobs:
           export CMAKE_PREFIX_PATH="${QT_PREFIX}${CMAKE_PREFIX_PATH:+;$CMAKE_PREFIX_PATH}"
           export TIBIA_SITE_URL IDLEOT_SITE_URL TIBIA_ASSET_BASE IDLEOT_ASSET_BASE QTCLIENT_PAYMENTS_URL
           prefix="$RUNNER_TEMP/pack-install/wasm"
-          test -f "$prefix/lib/cmake/QtClientPack_idleot/QtClientPack_idleotConfig.cmake" || {
-            echo "::error::pack-mod-wasm artifact missing QtClientPack_idleot under $prefix" >&2
+          test -f "$prefix/lib/cmake/QtClientMod_idleot/QtClientMod_idleotConfig.cmake" || {
+            echo "::error::pack-mod-wasm artifact missing QtClientMod_idleot under $prefix" >&2
             find "$prefix" -maxdepth 4 2>/dev/null | head -80 || true
             exit 1
           }
-          QTCLIENT_PACKS="$prefix" bash scripts/lifecycle/build/wasm.sh
+          QTCLIENT_MOD_PREFIXES="$prefix" bash scripts/lifecycle/build/wasm.sh
           bin=""
           for cand in build/qtclient-wasm/bin build/qtclient-wasm; do
             if [[ -f "$cand/tibia.wasm" && -f "$cand/tibia.js" ]]; then
@@ -709,7 +709,7 @@ jobs:
           }
           pack="$bin/mods/idleot"
           [[ -f "$pack/mod.json" ]] || {
-            echo "::error::tip mods/idleot/mod.json missing (QTCLIENT_PACKS stage)" >&2
+            echo "::error::tip mods/idleot/mod.json missing (QTCLIENT_MOD_PREFIXES stage)" >&2
             find "$bin" -path '*/mods/*' 2>/dev/null | head -40 || true
             exit 1
           }
@@ -718,7 +718,7 @@ jobs:
             exit 1
           fi
           mkdir -p "$RUNNER_TEMP/linked-tip"
-          bash scripts/lifecycle/package/pack-qtclient-wasm.sh "$bin" "$RUNNER_TEMP/linked-tip"
+          bash scripts/lifecycle/package/package-qtclient-wasm.sh "$bin" "$RUNNER_TEMP/linked-tip"
           tip_pack="$(find "$RUNNER_TEMP/linked-tip" -path '*/mods/idleot/mod.json' | head -1 | xargs dirname)"
           [[ -n "$tip_pack" && -f "$tip_pack/mod.json" ]] || tip_pack="$RUNNER_TEMP/linked-tip/mods/idleot"
           python3 "$GITHUB_WORKSPACE/scripts/stamp-mod-urls.py" "$tip_pack/mod.json" \

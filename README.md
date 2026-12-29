@@ -33,7 +33,7 @@ resolve (all components)
 
 Client path:
 
-1. **Ensure qtclient SDK + CIP Qt kits** — `scripts/ensure-qtclient-host.sh`
+1. **Ensure qtclient SDK + CIP Qt kits** — `scripts/ensure-qtclient-build.sh`
    dispatches public `qtclient` `Client:ci` when `client-sdk` ORAS is missing and
    waits for that tip only (not the desktop/wasm matrix). Then
    `scripts/ensure-qt-kits.sh` fail-fast-checks CIP Qt kits for
@@ -42,7 +42,7 @@ Client path:
 2. **Pack step** of `client-{plat}` (`build-pack.yml`) — IdleOT mod against the SDK alone (desktop
    MODULE `mods/idleot/native/mod.*`, wasm static-ABI `.a`). Retries pull
    `pack-mod-idleot-{plat}:{pack_tag}` from GHCR and skip compile.
-3. **Tip step** of the same job — `QTCLIENT_PACKS=<pack install prefix>` → product tip
+3. **Tip step** of the same job — `QTCLIENT_MOD_PREFIXES=<pack install prefix>` → product tip
    (`desktop.sh` / `wasm.sh`). Desktop tips must ship `native/mod.*` (signed
    before the app); wasm tips must not (pack linked into `tibia.wasm`).
 4. **Assemble** → GHCR slices tagged

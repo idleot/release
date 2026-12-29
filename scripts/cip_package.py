@@ -40,7 +40,7 @@ OTC = _ROOT / "qtclient" if (_ROOT / "qtclient").is_dir() else _ROOT / "otclient
 # CipSoft: "Tibia" — packages/Tibia on Linux/Windows, packages/Tibia.app on macOS
 # (the launcher adds .app there). See CIP package layout (packages/<name>/).
 # CipSoft tip variants: regular | preview | test | beta.
-# Local launcher-first play emits its own tip (tools/play/emit_play_tip.py).
+# Local launcher-first play emits its own tip (tools/play/emit_play_release.py).
 CLIENT_PACKAGE_DIR = "IdleOT"
 CLIENT_VARIANTS = {
     "regular": "IdleOT",
@@ -450,7 +450,7 @@ def pack_tree(out: Path, package_dir: Path, tree: Path) -> list[dict]:
 WEB_CLIENT_BIN = "bin"
 
 # Tip packs ship inside the web packages as desktop has them: mods/<id>/ next to
-# the binary (merge-pack-into-tip.sh / pack-qtclient-wasm.sh). Never lib/ or native/ on
+# the binary (merge-mod-into-build.sh / package-qtclient-wasm.sh). Never lib/ or native/ on
 # the web: pack C++ is a static-ABI archive linked into tibia.wasm (desktop slices
 # keep mods/<id>/native/mod.* — they come from the engine tree, not from here);
 # the stamp / list files are packaging metadata.

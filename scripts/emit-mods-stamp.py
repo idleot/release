@@ -55,7 +55,7 @@ def _hash_pack(pack: Path) -> tuple[str, list[dict], dict]:
     meta = {
         "id": mod_doc.get("id") or pack.name,
         "priority": int(mod_doc.get("priority") or 100),
-        "hostBuildId": mod_doc.get("hostBuildId") or "",
+        "clientBuildId": mod_doc.get("clientBuildId") or "",
         "contentHash": h.hexdigest(),
     }
     return h.hexdigest(), files, meta
@@ -97,7 +97,7 @@ def main() -> int:
             {
                 "id": meta["id"],
                 "priority": meta["priority"],
-                "hostBuildId": meta["hostBuildId"],
+                "clientBuildId": meta["clientBuildId"],
                 "contentHash": meta["contentHash"],
             }
         )
@@ -108,7 +108,7 @@ def main() -> int:
     doc = {
         "version": stamp,
         "id": primary["id"],
-        "hostBuildId": primary.get("hostBuildId") or "",
+        "clientBuildId": primary.get("clientBuildId") or "",
         "packs": pack_metas,
         "files": all_files,
     }
