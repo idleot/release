@@ -343,7 +343,7 @@ jobs:
             exit 1
           }
           bash scripts/lifecycle/lib/check-build-mod.sh \
-            --tip "$(dirname "$(dirname "$pack")")" --id idleot --native
+            --build "$(dirname "$(dirname "$pack")")" --id idleot --native
           python3 "$GITHUB_WORKSPACE/scripts/stamp-mod-urls.py" "$pack/mod.json" \
             --site "$TIBIA_SITE_URL" --asset "$TIBIA_ASSET_BASE" --payments "$QTCLIENT_PAYMENTS_URL"
           if grep -q '127.0.0.1' "$pack/mod.json"; then

@@ -244,13 +244,13 @@ jobs:
           }
           # wasm: the pack is static-ABI inside tibia.wasm — no native/.
           bash _qtclient/scripts/lifecycle/lib/check-build-mod.sh \
-            --tip "$tip" --id idleot --no-native
+            --build "$tip" --id idleot --no-native
           mkdir -p "$RUNNER_TEMP/slice/.idleot"
           if [[ -f "$RUNNER_TEMP/slice/.qtclient/wasm.json" ]]; then
             cp -f "$RUNNER_TEMP/slice/.qtclient/wasm.json" "$RUNNER_TEMP/slice/.idleot/wasm.json"
           fi
           bash _qtclient/scripts/lifecycle/lib/merge-launcher-brand.sh \
-            --pack "_idleot-client/launcher" --tip "$tip"
+            --mod "_idleot-client/launcher" --build "$tip"
           test -f "$tip/mods/idleot/brand.json" || {
             echo "::error::tip mods/idleot/brand.json missing after merge-launcher-brand" >&2
             exit 1
@@ -399,11 +399,11 @@ jobs:
           if [[ ! -f "$tip/mods/idleot/mod.json" ]] && \
              [[ -z "$(find "$tip" -path '*/Contents/MacOS/mods/idleot/mod.json' 2>/dev/null | head -1)" ]]; then
             bash _qtclient/scripts/lifecycle/lib/merge-mod-into-build.sh \
-              --pack "$pack" --tip "$tip" --platform "${{ matrix.platform }}"
+              --mod "$pack" --build "$tip" --platform "${{ matrix.platform }}"
           fi
           bash _qtclient/scripts/lifecycle/lib/merge-launcher-brand.sh \
-            --pack "_idleot-client/launcher" --tip "$tip"
-          # qtclient merge-pack resolves engine root → Contents/MacOS; prefer that pack.
+            --mod "_idleot-client/launcher" --build "$tip"
+          # qtclient merge-mod-into-build resolves engine root → Contents/MacOS; prefer that pack.
           # (maxdepth must reach …/Contents/MacOS/mods/idleot/mod.json — depth ≥ 6.)
           pack_tip=""
           macos="$(find "$tip" -path '*/Contents/MacOS/mods/idleot/mod.json' 2>/dev/null | head -1 || true)"
@@ -437,7 +437,7 @@ jobs:
           fi
           # Desktop ships the pack MODULE (host API v9).
           bash _qtclient/scripts/lifecycle/lib/check-build-mod.sh \
-            --tip "$(dirname "$(dirname "$pack_tip")")" --id idleot --native
+            --build "$(dirname "$(dirname "$pack_tip")")" --id idleot --native
           echo "ENGINE_TIP=$tip" >> "$GITHUB_ENV"
 
       - name: Install Linux packaging deps
