@@ -475,7 +475,7 @@ def main() -> int:
     if not previews.is_file():
         raise SystemExit(
             "[assemble] refusing release without extras/spells-previews.json — "
-            "republish cdn-assets (make -C apps/qtclient publish-assets ARGS='things --push')"
+            "republish cdn-assets (make publish-assets ARGS='things --push')"
         )
 
     total = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())

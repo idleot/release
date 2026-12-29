@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pack CIP assets-current + content/ from a local assets slice (no full assemble).
 
-Use after `make extract` + `make -C apps/qtclient publish-assets ARGS=things` (or
+Use after `make extract` + `make publish-assets ARGS=things` (or
 this script's --publish). Then push with:
 
   CDN_SSH_HOST=… CDN_SSH_KEY=… bash apps/release/scripts/sync-cdn.sh blobs <site>
@@ -60,7 +60,7 @@ def main() -> int:
         env["IDLEOT_ASSETS_SLICE"] = str(args.slice.resolve())
         env.setdefault("CLIENT_VERSION", "1533")
         subprocess.check_call(
-            ["bash", str(OTC / "tools" / "publish" / "publish_assets.sh"), "things"],
+            ["bash", str(ROOT / "tools" / "assets" / "publish_assets.sh"), "things"],
             cwd=ROOT,
             env=env,
         )

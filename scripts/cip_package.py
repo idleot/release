@@ -40,7 +40,7 @@ OTC = _ROOT / "qtclient" if (_ROOT / "qtclient").is_dir() else _ROOT / "otclient
 # CipSoft: "Tibia" — packages/Tibia on Linux/Windows, packages/Tibia.app on macOS
 # (the launcher adds .app there). See CIP package layout (packages/<name>/).
 # CipSoft tip variants: regular | preview | test | beta.
-# Local launcher-first play emits its own tip (apps/qtclient emit_play_tip.py).
+# Local launcher-first play emits its own tip (tools/play/emit_play_tip.py).
 CLIENT_PACKAGE_DIR = "IdleOT"
 CLIENT_VARIANTS = {
     "regular": "IdleOT",
